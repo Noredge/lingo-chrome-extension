@@ -6,9 +6,10 @@ import {unsupportedEditor} from './editor-support';
 export type TextField=HTMLElement;
 type PlainField=HTMLInputElement|HTMLTextAreaElement;
 type Segment={node:Text;start:number;end:number};
-export type FieldState={text:string;revision:string;segments?:Segment[]};
+export type FieldState={text:string;revision:string;structure?:string;segments?:Segment[]};
 const tags=/^(DIV|P|SPAN|B|STRONG|I|EM|U|S|STRIKE|DEL|A|BR|UL|OL|LI|BLOCKQUOTE|PRE|H[1-6]|FONT|SUB|SUP)$/;
 const blocks=/^(DIV|P|LI|BLOCKQUOTE|PRE|H[1-6])$/;
+const gmailAnnotations='span[aria-invalid="grammar"],span[aria-invalid="spelling"],span[data-ddnwab-gr]';
 const normalize=(text:string)=>text.replace(/\u00a0/g,' ');
 export const plainField=(value:unknown):value is PlainField=>value instanceof HTMLTextAreaElement||value instanceof HTMLInputElement;
 const hint=(el:Element)=>location.hostname==='mail.google.com'&&el.matches('.jKzJCd[contenteditable="false"]');
@@ -59,10 +60,46 @@ export function readField(field:TextField):FieldState|null {
   const copy=field.cloneNode(true) as HTMLElement;
   if(location.hostname==='mail.google.com'){
     copy.querySelectorAll('.jKzJCd[contenteditable="false"]').forEach(el=>el.remove());
-    copy.querySelectorAll('span[aria-invalid="grammar"],span[aria-invalid="spelling"],span[data-ddnwab-gr]').forEach(el=>el.replaceWith(...el.childNodes));
+    copy.querySelectorAll(gmailAnnotations).forEach(el=>el.replaceWith(...el.childNodes));
     copy.normalize();
+    // Gmail converts ordinary spaces to NBSP during native editing and normalizes them later.
+    const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+      const node=walker.currentNode as Text;
+      if(node.data.includes('\u00a0'))node.data=normalize(node.data);
+    }
   }
-  return {text,revision:copy.innerHTML,segments};
+  // Compare markup only when a trusted edit is being considered for a local recheck.
+  let structure: string | undefined;
+  return {text,revision:copy.innerHTML,segments,get structure() {
+    if (structure === undefined) {
+      const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) walker.currentNode.nodeValue = '';
+      structure = copy.innerHTML;
+    }
+    return structure;
+  }};
+}
+// Read the current selection before the site's paste handler changes the editor.
+export function pasteResult(field:TextField,state:FieldState,text:string):string|null {
+  let start:number|null, end:number|null;
+  if(plainField(field)){
+    start=field.selectionStart;end=field.selectionEnd;
+  }else{
+    const selection=window.getSelection();
+    if(!selection||selection.rangeCount!==1)return null;
+    const range=selection.getRangeAt(0);
+    function offset(node:Node,index:number) {
+      if(node===field && !state.text.trim())return 0;
+      const segment=state.segments?.find(part=>part.node===node);
+      return segment ? segment.start+index : null;
+    }
+    start=offset(range.startContainer,range.startOffset);end=offset(range.endContainer,range.endOffset);
+    if(start===0 && end===0 && !state.text.trim())end=state.text.length;
+    text=normalize(text);
+  }
+  if(start===null||end===null)return null;
+  return state.text.slice(0,start)+text.replace(/\r\n?/g,'\n')+state.text.slice(end);
 }
 export function fieldRange(state:FieldState,start:number,end:number):Range|null {
   if(!state.segments||start<0||end<start||end>state.text.length)return null;
@@ -85,6 +122,13 @@ function richPatch(state:FieldState,issue:Issue):{range:Range;replacement:string
   let node:Node|null=range.startContainer;
   while(node&&node!==range.endContainer){if(!(node instanceof Text))return null;node=node.nextSibling;}
   if(!node||normalize(range.toString())!==state.text.slice(start,end))return null;
+  // Anchor a whole annotated word at its stable parent. Gmail removes these
+  // temporary spans as soon as the spelling is corrected.
+  const wrapper=range.startContainer.parentElement;
+  if(location.hostname==='mail.google.com' && wrapper?.matches(gmailAnnotations) &&
+      wrapper.childNodes.length===1 && range.startOffset===0 && range.endOffset===wrapper.textContent?.length){
+    range.selectNode(wrapper);
+  }
   return {range,replacement};
 }
 export function canApplyIssue(field:TextField,state:FieldState,issue:Issue):boolean {

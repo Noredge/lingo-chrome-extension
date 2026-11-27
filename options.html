@@ -19,7 +19,7 @@
 <section id="settings-writing" role="tabpanel" aria-labelledby="tab-writing" hidden>
 <section class="card"><div class="card-heading"><span class="step">01</span><div><h3>自动检查</h3><p>让检查跟随你的写作习惯。</p></div></div>
 <form id="writing-form"><fieldset id="writing-controls" disabled>
-<label class="setting-toggle"><span><strong id="global-auto-label">所有网页默认自动检查</strong><span id="auto-helper" class="help">在已授权、支持的编辑区进入或输入停顿后，自动发送当前编辑区全文至所选服务。</span></span><input id="global-auto" type="checkbox" aria-labelledby="global-auto-label" aria-describedby="auto-helper"></label>
+<label class="setting-toggle"><span><strong id="global-auto-label">所有网页默认自动检查</strong><span id="auto-helper" class="help">在已授权的编辑区自动检查。首次检查发送全文，长文局部修改发送变化句段及上下文，必要时发送全文。</span></span><input id="global-auto" type="checkbox" aria-labelledby="global-auto-label" aria-describedby="auto-helper"></label>
 <label class="setting-toggle"><span><strong id="global-style-label">默认包含表达优化</strong><span class="help">红线检查语法与拼写；绿线提供可选的表达建议。</span></span><input id="global-style" type="checkbox" aria-labelledby="global-style-label"></label>
 <fieldset id="trigger-visibility" class="visibility-options"><legend>输入框旁的检查按钮</legend><div class="visibility-choices">
 <label class="visibility-choice"><input type="radio" name="trigger-visibility" value="issues"><span>有建议时显示</span></label>
@@ -55,7 +55,7 @@
     <label class="guide-choice"><input type="radio" name="guide-check-mode" id="guide-auto" value="auto"><span><strong>输入后自动检查</strong><small>进入编辑区或输入停顿后，显示语法和拼写红线。</small></span></label>
     <label class="guide-style"><input type="checkbox" id="guide-style"><span>同时显示表达优化建议（绿线，可选）</span></label>
   </fieldset>
-  <div class="guide-disclosure"><strong>检查时会发送什么？</strong><p>自动检查会把当前输入框全文发送到你配置的 API 服务，可能产生费用。仅在服务可用、网站已授权且未暂停时运行。</p></div>
+  <div class="guide-disclosure"><strong>检查时会发送什么？</strong><p>自动检查可能产生费用。首次检查发送当前框全文；长文局部修改发送变化句段和邻近上下文，必要时发送全文。仅在服务可用、网站已授权且未暂停时运行。</p></div>
   <p id="guide-site-note" class="help"></p><p id="guide-load-status" class="status" role="status"></p><button id="guide-retry" class="quiet" type="button">重新读取设置</button>
 </section>
 <section id="setup-practice" class="card guide-card" hidden aria-labelledby="guide-practice-title">

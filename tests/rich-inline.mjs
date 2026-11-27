@@ -72,6 +72,17 @@ try{
  await ctx.route('https://mail.google.com/lingo-rich-fixture',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto('https://mail.google.com/lingo-rich-fixture');
  const gmail='<span class="jKzJCd" contenteditable="false">Tab to improve</span><div>I <span aria-invalid="grammar" data-ddnwab-gr="1">has</span> a plan.</div>';
  await run([item('has','have')],gmail,'a',false);assert.equal(source(),'I has a plan.');assert.equal(await host.locator('.mark').count(),1);await a.locator('.jKzJCd').evaluate(e=>e.remove());await a.locator('[aria-invalid]').evaluate(e=>e.replaceWith(...e.childNodes));await pause(100);assert.equal(await host.locator('.mark').count(),1);await focus();await hover();await host.locator('.accept').click();assert.equal(await a.innerText(),'I have a plan.');await open();await host.locator('.undo').click();assert.equal(await a.innerText(),'I has a plan.');check('Gmail-origin fixture ignores Smart Compose hints and remaps neutral annotation wrappers before accept and undo');
+ const annotated='<div>The <span aria-invalid="spelling">frist</span> book. The <span aria-invalid="spelling">lasst</span> page.</div>';
+ await run([item('frist','first'),item('lasst','last')],annotated);
+ await select(0);await host.locator('.accept').click();
+ await select(0);await host.locator('.accept').click();
+ assert.equal(await a.innerText(),'The first book. The last page.');
+ // The site refreshes its temporary annotation nodes between editing and undo.
+ await a.evaluate(el=>{const div=el.firstElementChild;div.replaceChildren(document.createTextNode(div.textContent));});
+ await host.locator('.undo').click();
+ assert.equal(await a.innerText(),'The first book. The lasst page.');
+ assert.equal(await host.locator('.issue').count(),1);
+ check('Gmail annotation refresh between consecutive corrections and undo restores exactly the last word');
  assert.deepEqual(errors,[]);check('no page runtime errors');
  await writeFile(path.join(evidence,'results.json'),JSON.stringify({version:manifest.version_name,checks,requests:calls.length,mockedAPI:true,limitations:['Isolated Chromium fixtures; Gmail-origin case is intercepted, not logged-in Gmail.']},null,2));
 }catch(error){const page=ctx?.pages().at(-1);if(page){await page.screenshot({path:path.join(evidence,'failure.png'),timeout:5000}).catch(()=>{});console.log('DEBUG',await page.evaluate(()=>{const root=document.querySelector('#lingo-inline-root')?.shadowRoot;return {html:document.querySelector('#a')?.innerHTML,status:root?.querySelector('.status').textContent,marks:root?.querySelectorAll('.mark').length,active:document.activeElement?.id};}).catch(()=>null),errors);}throw error;}finally{release?.();await ctx?.close();await new Promise(r=>server.close(r));await rm(temp,{recursive:true,force:true});}

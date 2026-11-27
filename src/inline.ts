@@ -1,10 +1,11 @@
+import {planIncremental,retainIssues,MAX_LOCAL_EDIT,type CheckWindow} from './incremental-check';
 import {localize,resolveLanguage,setLanguage,t} from './i18n';
 import {fieldLayoutKey} from './inline-observation';
 import {checkServiceStatus,type CheckServiceStatus} from './inline-status';
 import {MAX_TEXT} from './core';
 import {acceptIssue,type Issue,type Diagnostics} from './diagnostics';
 import {fieldClip,measureMarks,type MarkRect} from './inline-layout';
-import {plainField,supportedField,fieldFor,fieldContains,selectionCollapsed,readField,canApplyIssue,applyFieldIssue,type TextField,type FieldState} from './inline-editor';
+import {plainField,supportedField,fieldFor,fieldContains,selectionCollapsed,readField,canApplyIssue,applyFieldIssue,pasteResult,type TextField,type FieldState} from './inline-editor';
 import {inlineChanges} from './inline-changes';
 import {revealFieldRange} from './inline-navigation';
 import {emptyDictionary,readDictionary,dictionaryWord,filterDictionaryIssues,type DictionaryState} from './dictionary';
@@ -42,7 +43,9 @@ export function createInlineChecker() {
   let serviceStatus:CheckServiceStatus={ready:false,label:'Lingo · 加载中',message:'正在读取检查设置…',action:'打开设置'};
   let inherited=true,triggerVisibility:TriggerVisibility='issues';
   let autoCheck=false,styleEnabled=false,autoReady=false,preferencesReady=false,savingPreferences=false,preferenceEpoch=0;
-  type Snapshot={source:string;revision:string;issues:Issue[];skipped:number;checked:boolean;notice:string;error:boolean};
+  type LocalEdit = {baseline:string;window:CheckWindow};
+  let localEdit:LocalEdit|null=null;
+  type Snapshot={localEdit:LocalEdit|null;source:string;revision:string;issues:Issue[];skipped:number;checked:boolean;notice:string;error:boolean};
   let cache=new WeakMap<TextField,Snapshot>();
   let autoTimer:ReturnType<typeof setTimeout>|undefined,lastAutoStart=0;
   let trustedEdit=false,editEventTimer:ReturnType<typeof setTimeout>|undefined;
@@ -50,8 +53,9 @@ export function createInlineChecker() {
   let hoverTimer:ReturnType<typeof setTimeout>|undefined,leaveTimer:ReturnType<typeof setTimeout>|undefined;
   let pointer={x:0,y:0};
   const AUTO_DELAY=1200,AUTO_INTERVAL=4000;
-  let undo:{before:string;after:string;issues:Issue[];skipped:number}|null=null;
-  const changed=()=>{if(!applying&&target&&current())schedule();};
+  let undo:{accepted:Issue;checked:boolean;localEdit:LocalEdit|null;before:string;after:string;issues:Issue[];skipped:number}|null=null;
+  let pendingPaste:{field:TextField;expected:string;small:boolean}|null=null;
+  const changed=()=>{if(!applying&&!trustedEdit&&!pendingPaste&&!composing&&target&&current())schedule();};
   const mutations=new MutationObserver(changed),ancestors=new MutationObserver(changed),styles=new MutationObserver(changed);
   const resize=new ResizeObserver(()=>schedule(true));
   const includeStyle=()=>styleEnabled;
@@ -70,12 +74,20 @@ export function createInlineChecker() {
   }
   function stop(){cancelAuto();endHover();generation++;pending=false;automaticRequest=false;clearTimeout(requestTimer);const old=port;port=null;old?.disconnect();}
   function clear(){
-    if(autoCheck&&target&&readField(target)?.revision===state?.revision&&(checked||error))cache.set(target,{source,revision:state!.revision,issues,skipped,checked,notice,error});
-    stop();reviewPlacement=null;trustedEdit=false;clearTimeout(editEventTimer);compositionTyped=false;target=null;state=null;source='';issues=[];undo=null;rects=[];open=listOpen=false;active=null;checked=false;resize.disconnect();mutations.disconnect();ancestors.disconnect();styles.disconnect();lastLayoutKey='';markWatchPoints=[];validateScheduled=false;clearInterval(timer);cancelAnimationFrame(frame);frame=0;host.remove();$('popover').insertBefore(detail,$('status'));$('marks').replaceChildren();$('mirror').replaceChildren();$('list').replaceChildren();$('related').replaceChildren();$('linked-note').textContent='';$('reason').textContent='';$('change').querySelector('ins')!.textContent='';
+    if(autoCheck&&target&&readField(target)?.revision===state?.revision&&(checked||error||localEdit))cache.set(target,{localEdit,source,revision:state!.revision,issues,skipped,checked,notice,error});
+    stop();pendingPaste=null;localEdit=null;reviewPlacement=null;trustedEdit=false;clearTimeout(editEventTimer);compositionTyped=false;target=null;state=null;source='';issues=[];undo=null;rects=[];open=listOpen=false;active=null;checked=false;resize.disconnect();mutations.disconnect();ancestors.disconnect();styles.disconnect();lastLayoutKey='';markWatchPoints=[];validateScheduled=false;clearInterval(timer);cancelAnimationFrame(frame);frame=0;host.remove();$('popover').insertBefore(detail,$('status'));$('marks').replaceChildren();$('mirror').replaceChildren();$('list').replaceChildren();$('related').replaceChildren();$('linked-note').textContent='';$('reason').textContent='';$('change').querySelector('ins')!.textContent='';
   }
-  function invalidate(message='原文已变化，请重新检查。') {
+  function invalidate(message='原文已变化，请重新检查。', allowLocal=false) {
+    pendingPaste=null;
     if(target)cache.delete(target);
-    stop();state=target?readField(target):null;source=state?.text||'';issues=[];undo=null;skipped=0;checked=false;active=null;notice=message;error=false;rects=[];$('marks').replaceChildren();$('mirror').replaceChildren();render();
+    const next=target?readField(target):null;
+    const baseline=localEdit?.baseline ?? source;
+    const canReuse=allowLocal && autoCheck && (checked || !!localEdit) && next && state && next.structure===state.structure;
+    const step=canReuse ? planIncremental(source,next.text) : null;
+    const window=step && (localEdit ? planIncremental(baseline,next!.text,localEdit.window) : step);
+    const kept=step && window ? retainIssues(issues,step,next!.text).filter(issue=>issue.end<=window.start || issue.start>=window.end) : [];
+    localEdit=window ? {baseline,window} : null;
+    stop();state=next;source=next?.text||'';issues=kept;undo=null;skipped=0;checked=false;active=null;notice=message;error=false;render();
   }
   function current(){
     if(!target||!supportedField(target)){clear();return false;}
@@ -88,7 +100,7 @@ export function createInlineChecker() {
     if(field===target){queueAuto();return;}
     clear();state=readField(field);if(!state)return;target=field;source=state.text;notice='';error=false;skipped=0;composing=false;
     const saved=autoCheck?cache.get(field):undefined;
-    if(saved?.source===source&&saved.revision===state.revision){issues=saved.issues;skipped=saved.skipped;checked=saved.checked;notice=saved.notice;error=saved.error;if(checked)notice=resultNotice();}
+    if(saved?.source===source&&saved.revision===state.revision){localEdit=saved.localEdit;issues=saved.issues;skipped=saved.skipped;checked=saved.checked;notice=saved.notice;error=saved.error;if(checked)notice=resultNotice();}
     document.documentElement.append(host);resize.observe(field);mutations.observe(field,{subtree:true,childList:true,characterData:true,attributes:true});watchAncestors();
     if(document.head)styles.observe(document.head,{subtree:true,childList:true,characterData:true,attributes:true});
     timer=setInterval(()=>{
@@ -149,12 +161,31 @@ export function createInlineChecker() {
     if(displayed.length){const ranges=displayed.flatMap(issue=>inlineChanges(issue).map(change=>({...change,id:issue.id,kind:issue.kind})));const measured=measureMarks(target,$('mirror'),ranges,host,state||undefined,false,markWatchPoints);rects=measured.rects;geometryMessage=measured.reliable?'':'此输入框暂用建议列表，避免划线错位。';}
     else {rects=[];geometryMessage='';$('mirror').replaceChildren();}
     if(hoverOpen&&!rects.some(r=>r.key===anchorKey)){endHover();active=null;$('popover').hidden=true;}
-    const marks=document.createDocumentFragment();
-    for(const r of rects){
-      if(r.id===active&&(!anchorKey||r.key===anchorKey)){const shade=document.createElement('span');shade.className=`word-active ${r.kind==='style'?'style':''}`;shade.style.cssText=`left:${r.left}px;top:${r.hitTop}px;width:${r.width}px;height:${r.top+r.height-r.hitTop}px`;marks.append(shade);}
-      const mark=document.createElement('span');mark.className=`mark ${r.kind==='style'?'style':''} ${r.id===active?'active':''}`;mark.dataset.issue=r.id;mark.dataset.key=r.key;mark.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;marks.append(mark);
+    // Keep existing underlines mounted while typing; offsets and wrapping may move their rectangles.
+    const marks=$('marks');
+    const existing=new Map(Array.from(marks.children, el=>[(el as HTMLElement).dataset.markId!,el as HTMLElement]));
+    const counts=new Map<string,number>();
+    let cursor=marks.firstElementChild;
+    function draw(id:string, cssClass:string, key:string, issueId:string, style:string) {
+      const el=existing.get(id) ?? document.createElement('span');
+      existing.delete(id);
+      el.className=cssClass;
+      el.dataset.markId=id;
+      el.dataset.issue=issueId;
+      el.dataset.key=key;
+      el.style.cssText=style;
+      if(el!==cursor)marks.insertBefore(el,cursor);
+      cursor=el.nextElementSibling;
     }
-    $('marks').replaceChildren(marks);$('geometry').textContent=geometryMessage;
+    for(const r of rects){
+      const index=counts.get(r.id) ?? 0;
+      counts.set(r.id,index+1);
+      const id=r.id+':'+index, kind=r.kind==='style'?'style':'';
+      if(r.id===active&&(!anchorKey||r.key===anchorKey))draw(id+'-shade','word-active '+kind,r.key,r.id,`left:${r.left}px;top:${r.hitTop}px;width:${r.width}px;height:${r.top+r.height-r.hitTop}px`);
+      draw(id,`mark ${kind} ${r.id===active?'active':''}`,r.key,r.id,`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`);
+    }
+    for(const el of existing.values())el.remove();
+    $('geometry').textContent=geometryMessage;
     if(open){
       if(listOpen&&reviewPlacement)placeReview();
       else {$('popover').classList.remove('context-tight');const at=listOpen?undefined:rects.find(r=>r.key===anchorKey)||rects.find(r=>r.id===active);place($('popover'),at?{left:at.left,right:at.left+at.width,top:at.hitTop,bottom:at.top+4}:$('trigger').hidden?clip:$('trigger').getBoundingClientRect(),!!at);}
@@ -169,7 +200,7 @@ export function createInlineChecker() {
     $('preference-source').textContent=inherited?'当前跟随全局默认设置。':'此网站使用单独设置。';$('follow-defaults').hidden=inherited;
     const loading=!preferencesReady||!dictionaryReady&&!dictionaryProblem;
     const blocked=dictionaryProblem||(!autoReady?serviceStatus.message:'')||(loading?'正在读取检查设置…':'');
-    $('scope').textContent=autoCheck?(blocked?'已保留自动检查设置，当前暂不能检查。':'自动检查已开启：进入文本框或输入停顿后，将当前框全文发送至所选服务。'):'仅发送当前输入框全文；点击检查才发送。';
+    $('scope').textContent=autoCheck?(blocked?'已保留自动检查设置，当前暂不能检查。':'自动检查已开启。首次发送全文；长文局部修改只发送变化句段及上下文，必要时重新检查全文。'):'仅发送当前输入框全文；点击检查才发送。';
     $('settings').textContent=serviceStatus.action;
     $<HTMLInputElement>('auto-check').checked=autoCheck;$<HTMLInputElement>('auto-check').disabled=savingPreferences;
     $<HTMLInputElement>('include-style').checked=styleEnabled;
@@ -232,19 +263,30 @@ export function createInlineChecker() {
     }
   }
   function resultNotice(){const count=visibleIssues().length;return skipped?'部分建议无法安全定位，已跳过。':count?`${count} 条建议，悬停或点击划线查看。`:'未发现需要修改的问题。';}
-  function failure(message:string){stop();issues=[];checked=false;active=null;notice=message;error=true;render();}
+  function failure(message:string){stop();if(!localEdit)issues=[];checked=false;active=null;notice=message;error=true;render();}
   function run(automatic=false){
     if(!autoReady||!preferencesReady||!dictionaryReady||!current()||composing||!source.trim()||source.length>MAX_TEXT||savingPreferences||automatic&&(!autoCheck||!autoReady))return;
-    stop();issues=[];undo=null;active=null;checked=false;skipped=0;notice='正在检查当前输入框…';error=false;pending=true;automaticRequest=automatic;if(!automatic)open=true;else lastAutoStart=Date.now();
+    const window=automatic ? localEdit?.window : undefined;
+    if(!window){localEdit=null;issues=[];undo=null;}
+    stop();active=null;checked=false;skipped=0;notice='正在检查当前输入框…';error=false;pending=true;automaticRequest=automatic;if(!automatic)open=true;else lastAutoStart=Date.now();
     if(target)cache.delete(target);
-    const version=generation,field=target,text=source,id=crypto.randomUUID();
+    const version=generation,field=target,text=window ? source.slice(window.contextStart,window.contextEnd) : source,id=crypto.randomUUID();
     try{
       const request=chrome.runtime.connect({name:'lingo-check'});port=request;
       request.onMessage.addListener(event=>{
         if(version!==generation||field!==target||event.id!==id||!current())return;
         if(event.type==='error'){failure(event.error);return;}
         if(event.type!=='checked')return;
-        const result=event as Diagnostics;issues=result.issues.filter(issue=>field&&state&&canApplyIssue(field,state,issue));skipped=result.skipped+result.issues.length-issues.length;checked=true;stop();
+        const result=event as Diagnostics;
+        const offset=window?.contextStart ?? 0;
+        const located=result.issues.map(issue=>({...issue,id:id+'-'+issue.id,start:issue.start+offset,end:issue.end+offset}));
+        const relevant=window ? located.filter(issue=>issue.start<window.end && issue.end>window.start) : located;
+        const applicable=relevant.filter(issue=>field && state && source.slice(issue.start,issue.end)===issue.source && canApplyIssue(field,state,issue));
+        // A linked correction touching the edited sentence supersedes any overlapping old suggestion.
+        const kept=issues.filter(old=>!applicable.some(issue=>old.start<issue.end && issue.start<old.end));
+        issues=[...kept,...applicable].sort((a,b)=>a.start-b.start);
+        skipped=result.skipped+relevant.length-applicable.length;
+        checked=true;localEdit=null;stop();
         notice=resultNotice();if(automatic)render();else revealMarks();
       });
       request.onDisconnect.addListener(()=>{const message=chrome.runtime.lastError?.message;if(port===request&&version===generation)failure(message?'扩展连接已断开，请刷新网页后重试。':'检查中断，请重试。');});
@@ -256,25 +298,45 @@ export function createInlineChecker() {
     if(!current()||composing||!target)return;
     const issue=visibleIssues().find(i=>i.id===active);if(!issue)return;
     const index=visibleIssues().findIndex(i=>i.id===active),keepList=listOpen;
+    const previousEdit=localEdit,wasChecked=checked;
     const field=target,before=source,previous=issues,previousSkipped=skipped,next=acceptIssue(source,issues,issue.id);endHover();
     const top=field.scrollTop,left=field.scrollLeft;applying=true;
     try{
+      if(previousEdit)stop();
       state=applyFieldIssue(field,state!,issue);
-      source=next.text;issues=next.issues;undo={before,after:source,issues:previous,skipped:previousSkipped};active=null;
+      source=next.text;issues=next.issues;undo={accepted:issue,before,after:source,issues:previous,skipped:previousSkipped,localEdit:previousEdit,checked:wasChecked};
+      if(previousEdit){
+        // The accepted issue is outside the dirty sentences. Apply it to both snapshots.
+        const at=issue.start-(issue.start>=previousEdit.window.end ? previousEdit.window.delta : 0);
+        const old=previousEdit.baseline;
+        const baseline=old.slice(0,at)+issue.replacement+old.slice(at+issue.source.length);
+        const window=old.slice(at,at+issue.source.length)===issue.source ? planIncremental(baseline,source) : null;
+        localEdit=window ? {baseline,window} : null;
+      }
+      active=null;
       // Keep an explicitly opened review list; direct underline cards still dismiss.
       open=keepList;
       notice=next.invalidated?'已接受修改；同句中的其他建议已清除，请重新检查。':'已接受修改，可撤销上次接受。';error=false;field.scrollTop=top;field.scrollLeft=left;
       if(keepList&&!visibleIssues().length&&!next.invalidated)notice='当前建议已处理完，可撤销上次接受。';
-    }catch(e){state=readField(field);source=state?.text||'';issues=[];undo=null;checked=false;active=null;notice=(e as Error).message;error=true;}
-    finally{applying=false;}render();if(keepList&&!error&&target===field)focusList(index);
+    }catch(e){state=readField(field);source=state?.text||'';issues=[];localEdit=null;undo=null;checked=false;active=null;notice=(e as Error).message;error=true;}
+    finally{applying=false;}render();if(previousEdit&&!error)queueAuto();if(keepList&&!error&&target===field)focusList(index);
   }
   function undoAccept(){
     if(!current()||!target||!undo||composing)return;
-    const field=target,record=undo;applying=true;
+    const field=target,record=undo;stop();applying=true;
     try{field.focus({preventScroll:true});if(!supportedField(field)||document.activeElement!==field||readField(field)?.revision!==state?.revision||readField(field)?.text!==record.after)throw new Error('原文已变化，请重新检查。');
-      if(!document.execCommand('undo')||readField(field)?.text!==record.before)throw new Error('无法可靠撤销，请检查输入框内容。');
-      state=readField(field);source=record.before;issues=record.issues;skipped=record.skipped;checked=true;active=null;undo=null;notice='已撤销上次接受。';error=false;
-    }catch(e){state=readField(field);source=state?.text||'';issues=[];undo=null;checked=false;active=null;notice=(e as Error).message;error=true;}finally{applying=false;}render();
+      document.execCommand('undo');
+      let restored=readField(field);
+      // Gmail can remove its spelling wrapper and detach the browser's undo target.
+      // If native undo left the exact accepted revision intact, reverse just this verified edit.
+      if(!plainField(field) && restored?.revision===state?.revision && restored?.text===record.after){
+        const {accepted}=record;
+        const reverse={...accepted,end:accepted.start+accepted.replacement.length,source:accepted.replacement,replacement:accepted.source};
+        restored=applyFieldIssue(field,restored,reverse);
+      }
+      if(restored?.text!==record.before)throw new Error('无法可靠撤销，请检查输入框内容。');
+      state=restored;source=record.before;issues=record.issues;skipped=record.skipped;localEdit=record.localEdit;checked=record.checked;active=null;undo=null;notice='已撤销上次接受。';error=false;
+    }catch(e){state=readField(field);source=state?.text||'';issues=[];localEdit=null;undo=null;checked=false;active=null;notice=(e as Error).message;error=true;}finally{applying=false;}render();if(localEdit&&!error)queueAuto();
   }
   root.addEventListener('pointerdown',e=>{if((e.target as Element).closest('button'))e.preventDefault();});
   $('trigger').addEventListener('click',()=>{if(current()){const next=hoverOpen||!open;endHover();reviewPlacement=null;open=listOpen=next;active=null;render();}});
@@ -357,18 +419,46 @@ export function createInlineChecker() {
   document.addEventListener('pointerout',e=>{if(!e.relatedTarget)leaveHover();},true);
   root.addEventListener('focusin',()=>{if(hoverOpen){hoverOpen=false;cancelHover();}});
   // Native execCommand can emit trusted input without a user edit. Require its beforeinput pair.
+  // Gmail can handle a native paste itself and omit the browser's beforeinput.
+  // Only the exact plain-text splice from this trusted paste can schedule a check.
+  document.addEventListener('paste',e=>{
+    if(!e.isTrusted||!autoCheck||!target||!state||!fieldContains(target,e.composedPath()[0])||composing||!current())return;
+    const text=e.clipboardData?.getData('text/plain');
+    if(!text||text.length>MAX_TEXT)return;
+    const expected=pasteResult(target,state,text);
+    if(expected===null||expected.length>MAX_TEXT||expected===source)return;
+    const paste={field:target,expected,small:text.length<=MAX_LOCAL_EDIT&&!/[\r\n]/.test(text)};
+    pendingPaste=paste;
+    setTimeout(()=>{
+      if(pendingPaste!==paste||target!==paste.field)return;
+      pendingPaste=null;
+      const now=readField(target);
+      if(now && now.text===paste.expected && now.text!==source){
+        invalidate(undefined,paste.small);
+        queueAuto();
+      }else if(now?.revision!==state?.revision)invalidate();
+    },0);
+  },true);
   document.addEventListener('beforeinput',e=>{if(!applying&&target&&fieldContains(target,e.composedPath()[0])&&e.isTrusted){trustedEdit=true;clearTimeout(editEventTimer);editEventTimer=setTimeout(()=>{trustedEdit=false;},0);}},true);
   document.addEventListener('input',e=>{
     if(applying||!target||!fieldContains(target,e.composedPath()[0]))return;
     const userEdit=e.isTrusted&&trustedEdit;trustedEdit=false;clearTimeout(editEventTimer);
+    if(pendingPaste&&!userEdit)return; // Validate the site's native paste at the end of this event.
+    pendingPaste=null;
     // Rich DOM mutation delivery can precede input; do not lose its trusted edit.
     if(!userEdit&&readField(target)?.revision===state?.revision)return;
     if(userEdit&&(composing||(e as InputEvent).isComposing))compositionTyped=true;
-    invalidate();if(userEdit&&!composing&&!(e as InputEvent).isComposing)queueAuto();
+    const pasted=(e as InputEvent).inputType==='insertFromPaste' ? ((e as InputEvent).data ?? (e as InputEvent).dataTransfer?.getData('text/plain')) : undefined;
+    invalidate(undefined,userEdit && !(pasted && (pasted.length>MAX_LOCAL_EDIT || /[\r\n]/.test(pasted))));if(userEdit&&!composing&&!(e as InputEvent).isComposing)queueAuto();
   },true);
   document.addEventListener('change',e=>{if(!applying&&target&&fieldContains(target,e.composedPath()[0])&&readField(target)?.revision!==state?.revision)invalidate();},true);
-  document.addEventListener('compositionstart',e=>{if(target&&fieldContains(target,e.composedPath()[0])){composing=true;compositionTyped=false;open=listOpen=false;invalidate();}},true);
-  document.addEventListener('compositionend',e=>{if(target&&fieldContains(target,e.composedPath()[0])){const typed=compositionTyped;composing=false;compositionTyped=false;invalidate();if(typed)queueAuto();}},true);
+  document.addEventListener('compositionstart',e=>{
+    if(!target||!fieldContains(target,e.composedPath()[0]))return;
+    composing=true;compositionTyped=false;open=listOpen=false;
+    if(autoCheck && e.isTrusted){stop();render();}
+    else invalidate();
+  },true);
+  document.addEventListener('compositionend',e=>{if(target&&fieldContains(target,e.composedPath()[0])){const typed=compositionTyped;composing=false;compositionTyped=false;if(readField(target)?.revision!==state?.revision)invalidate(undefined,typed);else render();if(typed)queueAuto();}},true);
   document.addEventListener('keydown',e=>{
     if(!shortcutGuard.accepts(e)||composing||!plainKey(e))return;
     const origin=e.composedPath()[0],fromField=!!target&&fieldContains(target,origin);

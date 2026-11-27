@@ -1863,9 +1863,9 @@
     "此網站的自動檢查已關閉。",
     "Automatic checking is off for this site."
   ],
-  "自动检查已开启：进入文本框或输入停顿后，将当前框全文发送至所选服务。": [
-    "自動檢查已開啟：進入文字框或輸入停頓後，將目前框全文傳送至所選服務。",
-    "Automatic checking is on: focusing a field or pausing after typing sends its full text to your selected service."
+  "自动检查已开启。首次发送全文；长文局部修改只发送变化句段及上下文，必要时重新检查全文。": [
+    "自動檢查已開啟。首次傳送全文；長文局部修改只傳送變更句段及上下文，必要時重新檢查全文。",
+    "Automatic checking is on. The first check sends the full field. Small edits in long text send the changed sentences and nearby context. A full check runs when needed."
   ],
   "即将自动检查当前输入框…": [
     "即將自動檢查目前文字框…",
@@ -1919,9 +1919,9 @@
     "所有網頁預設自動檢查",
     "Check all websites by default"
   ],
-  "在已授权、支持的编辑区进入或输入停顿后，自动发送当前编辑区全文至所选服务。": [
-    "在已授權、支援的編輯區進入或輸入停頓後，自動傳送目前編輯區全文至所選服務。",
-    "When you enter a supported editor on an authorized website or pause typing, send its full text to your selected service."
+  "在已授权的编辑区自动检查。首次检查发送全文，长文局部修改发送变化句段及上下文，必要时发送全文。": [
+    "在已授權的編輯區自動檢查。首次檢查傳送全文，長文局部修改傳送變更句段及上下文，必要時傳送全文。",
+    "Automatically check supported fields on authorized sites. The first check sends the full text. Small edits in long text send nearby sentences, with a full check when needed."
   ],
   "默认包含表达优化": [
     "預設包含表達最佳化",
@@ -2455,9 +2455,9 @@
     "檢查時會傳送什麼？",
     "What gets sent when checking?"
   ],
-  "自动检查会把当前输入框全文发送到你配置的 API 服务，可能产生费用。仅在服务可用、网站已授权且未暂停时运行。": [
-    "自動檢查會把目前輸入框全文傳送到你設定的 API 服務，可能產生費用。僅在服務可用、網站已授權且未暫停時執行。",
-    "Automatic checks send the full text of the current field to your configured API service and may incur charges. They run only when the service is ready and the website has access and is not paused."
+  "自动检查可能产生费用。首次检查发送当前框全文；长文局部修改发送变化句段和邻近上下文，必要时发送全文。仅在服务可用、网站已授权且未暂停时运行。": [
+    "自動檢查可能產生費用。首次檢查傳送目前文字框全文；長文局部修改傳送變更句段和鄰近上下文，必要時傳送全文。僅在服務可用、網站已授權且未暫停時執行。",
+    "Automatic checks may incur charges. The first check sends the full field. Small edits in long text send the changed sentences and nearby context, with a full check when needed. Checks run only when the service is ready and the site has access and is not paused."
   ],
   "已有网站单独设置会继续保留，不受这里的全局选择影响。": [
     "已有網站個別設定會繼續保留，不受這裡的全域選擇影響。",
