@@ -1,3 +1,4 @@
+import {FEATURE_KEYS, featureFor, FEATURES_OFF, type Feature} from './features';
 import {DICTIONARY_KEY,readDictionary,updateDictionary} from './dictionary';
 import { t, setLanguage } from './i18n';
 import {readPresets,updatePresets} from './presets';
@@ -43,15 +44,31 @@ chrome.runtime.onInstalled.addListener(details => {
 chrome.runtime.onStartup.addListener(() => { void syncScripts(); void refreshMenu(); });
 let menuQueue = Promise.resolve();
 function refreshMenu() { menuQueue = menuQueue.catch(()=>{}).then(async()=>{
-  await config();await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({id:'lingo-open',title:t('用 Lingo 翻译'),contexts:['selection']});
-  chrome.contextMenus.create({id:'lingo-proofread',title:t('用 Lingo 校对选中文字'),contexts:['selection']});
-  chrome.contextMenus.create({id:'lingo-check-field',title:t('用 Lingo 检查当前输入框'),contexts:['editable'],documentUrlPatterns:['http://*/*','https://*/*']});
+  const {features}=await config();
+  await chrome.sidePanel.setOptions({enabled:features.translationEnabled||features.writingEnabled});
+  await chrome.contextMenus.removeAll();
+  if(features.translationEnabled)chrome.contextMenus.create({id:'lingo-open',title:t('用 Lingo 翻译'),contexts:['selection']});
+  if(features.writingEnabled)chrome.contextMenus.create({id:'lingo-proofread',title:t('用 Lingo 校对选中文字'),contexts:['selection']});
+  if(features.writingEnabled)chrome.contextMenus.create({id:'lingo-check-field',title:t('用 Lingo 检查当前输入框'),contexts:['editable'],documentUrlPatterns:['http://*/*','https://*/*']});
 }); return menuQueue; }
 void refreshMenu();
 
+// Track requests during preparation as well as during fetch so a switch takes effect immediately.
+const featureRuns = new Map<AbortController, Feature>();
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area!=='local')return;
+  const changed=FEATURE_KEYS.filter(key=>key in changes);
+  if(!changed.length)return;
+  for(const [controller,key] of featureRuns)if(changes[key]?.newValue===false)controller.abort();
+  void refreshMenu();
+  void chrome.tabs.query({}).then(tabs=>Promise.all(tabs.filter(tab=>tab.id).map(tab=>
+    chrome.tabs.sendMessage(tab.id!,{type:'featuresChanged',writingChanged:changed.includes('writingEnabled')}).catch(()=>{}))));
+});
+
 async function openSelection(tabId: number, frameId = 0, fallback = '') {
   try {
+    const {features}=await config();
+    if(!features.translationEnabled&&!features.writingEnabled)return {ok:false,error:t(FEATURES_OFF)};
     await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ['content.js'] });
     const result = await chrome.tabs.sendMessage(tabId, { type: 'open', fallback }, { frameId });
     if (!result?.ok) throw new Error(result?.error || '请先选中文字，再打开 Lingo。');
@@ -256,7 +273,11 @@ chrome.runtime.onConnect.addListener(port => {
       await stateQueue.catch(() => {});
       const epoch = credentialEpoch;
       if(msg.profileId && sender.url?.split(/[?#]/)[0]!==chrome.runtime.getURL('options.html'))throw new Error('此操作只能从扩展设置页执行。');
+      const connectionTest = msg.profileId && !checking && task?.mode==='translate' && task.text==='A little clearer, a little better.';
+      const feature=checking?'writingEnabled':featureFor(task?.mode);
+      if(!connectionTest)featureRuns.set(controller,feature);
       const c = await config(msg.profileId);
+      if(!connectionTest&&!c.features[feature])throw new Error('此功能已关闭，可在设置中开启。');
       if (epoch !== credentialEpoch || closed) throw new Error('设置已变化，请重新操作。');
       if (!c.dataConsent) throw new Error('请先在设置中确认将选中文字发送给所选服务的说明并保存。');
       if (c.deviceError) throw new Error('本机凭据无法读取，请重新填写 API Key 并保存。');
@@ -299,6 +320,6 @@ chrome.runtime.onConnect.addListener(port => {
       else send({ type: 'done', id: task.id });
     } catch (e) {
       send({ type: 'error', id: task?.id, error: t(timedOut ? '请求超时，请稍后重试。' : controller.signal.aborted ? '已停止生成。' : e instanceof TypeError ? '网络连接失败，请检查网络后重试。' : (e as Error).message || '请求失败，请重试。') });
-    } finally { clearTimeout(timeout); clearTimeout(idle); if (controller) {running.delete(controller);automaticRuns.delete(controller);} }
+    } finally { clearTimeout(timeout); clearTimeout(idle); if (controller) {featureRuns.delete(controller);running.delete(controller);automaticRuns.delete(controller);} }
   });
 });

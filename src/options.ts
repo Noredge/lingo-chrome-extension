@@ -1,3 +1,5 @@
+import {movable} from './movable';
+import {FEATURE_KEYS, readFeatures} from './features';
 import './ui.css';
 import {createWritingSettings} from './writing-settings';
 import {createWritingGuide} from './writing-guide';
@@ -14,6 +16,25 @@ function destination() { try { document.getElementById('destination')!.textConte
 base.addEventListener('input', () => { destination(); if (base.value.replace(/\/$/,'') !== savedBase) { document.getElementById('data-consent')!.removeAttribute('checked'); (document.getElementById('data-consent') as HTMLInputElement).checked = false; } });
 ui.addEventListener('change', () => {setLanguage(ui.value);destination();void message({type:'setUiLanguage',uiLanguage:ui.value}).catch(e=>status(onboarding?'setup-status':'save-status',e.message,true));});
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+async function loadFeatures() {
+  const values=readFeatures(await chrome.storage.local.get([...FEATURE_KEYS]));
+  for(const key of FEATURE_KEYS) {
+    const input=$<HTMLInputElement>(key);
+    input.checked=values[key];
+    input.disabled=false;
+  }
+}
+for(const key of FEATURE_KEYS) {
+  const input=$<HTMLInputElement>(key);
+  input.addEventListener('change',async()=>{
+    try { await chrome.storage.local.set({[key]:input.checked}); $('feature-error').textContent=''; }
+    catch { await loadFeatures(); $('feature-error').textContent='保存失败，请重试。'; }
+  });
+}
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&FEATURE_KEYS.some(key=>key in changes))void loadFeatures();
+});
+void loadFeatures();
 const key = $<HTMLInputElement>('api-key'), model = $<HTMLInputElement>('model'), language = $<HTMLSelectElement>('language'), storageMode = $<HTMLSelectElement>('storage-mode');
 let selectedLanguages = [...DEFAULTS.languages], savedForm = '', loaded = false;
 const writingSettings=createWritingSettings();
@@ -25,6 +46,11 @@ const writingGuide=createWritingGuide(updateGuideNext);
 const localeHome=document.querySelector('.page-head')!;
 const localeControl=document.querySelector('.locale-control')!;
 const setupDialog=$<HTMLDialogElement>('setup-dialog'),settingsForm=$('settings-form'),accessCard=$('website-access');
+const guideMove=movable(setupDialog,[setupDialog.querySelector<HTMLElement>('.setup-chrome')!]);
+new ResizeObserver(guideMove.fit).observe(setupDialog);
+window.addEventListener('resize',guideMove.fit);
+visualViewport?.addEventListener('resize',guideMove.fit);
+setupDialog.addEventListener('close',guideMove.reset);
 const formHome=document.createComment('settings form'),accessHome=document.createComment('website access');
 settingsForm.before(formHome);accessCard.before(accessHome);
 function formState(){return JSON.stringify([profileName.value.trim(),base.value,model.value.trim(),key.value,storageMode.value,$<HTMLInputElement>('vault-password').value,$<HTMLInputElement>('vault-confirm').value,$<HTMLInputElement>('data-consent').checked,language.value,selectedLanguages]);}

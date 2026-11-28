@@ -13,3 +13,8 @@
 .popover.list-open{height:min(680px,calc(100vh - 16px));display:flex;flex-direction:column}.popover.list-open>.heading,.popover.list-open>.status,.popover.list-open>.geometry,.popover.list-open>.footer{flex:none}.popover.list-open .overview{display:flex;flex-direction:column;flex:1;min-height:0}.popover.list-open .overview> :not(.list){flex:none}.popover.list-open .list{flex:1;min-height:140px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;align-content:start;padding:3px;margin:7px -3px 0}.popover.list-open .detail{padding:12px;border:1px solid #c8d9c9;border-radius:9px;background:#f3f6ef}.issue[aria-expanded="true"]{border-color:#8cae92;background:#edf3e9}.list:focus-visible{outline:2px solid #578e70;outline-offset:-2px}
 
 .popover.list-open.context-tight .overview{flex:none}.popover.list-open.context-tight .list{flex:none;max-height:300px}
+
+.popover>.heading,.detail>.heading,.trigger{touch-action:none;user-select:none}
+.popover>.heading,.detail>.heading{cursor:grab}
+.popover>.heading:active,.detail>.heading:active{cursor:grabbing}
+.heading:focus-visible{outline:2px solid #578e70;outline-offset:2px}

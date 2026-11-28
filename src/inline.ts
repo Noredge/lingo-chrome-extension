@@ -1,3 +1,4 @@
+import {movable} from './movable';
 import {planIncremental,retainIssues,MAX_LOCAL_EDIT,type CheckWindow} from './incremental-check';
 import {localize,resolveLanguage,setLanguage,t} from './i18n';
 import {fieldLayoutKey} from './inline-observation';
@@ -59,6 +60,16 @@ export function createInlineChecker() {
   const mutations=new MutationObserver(changed),ancestors=new MutationObserver(changed),styles=new MutationObserver(changed);
   const resize=new ResizeObserver(()=>schedule(true));
   const includeStyle=()=>styleEnabled;
+  const heading=$('popover').querySelector<HTMLElement>(':scope > .heading')!;
+  const detailHeading=detail.querySelector<HTMLElement>('.heading')!;
+  for(const handle of [heading,detailHeading]){
+    handle.tabIndex=0;
+    handle.title='拖动标题栏移动浮窗';
+    handle.setAttribute('aria-label','移动浮窗：拖动标题栏，或聚焦后用方向键移动');
+    handle.setAttribute('role','group');
+  }
+  const cardMove=movable($('popover'),[heading,detailHeading],()=>{cancelHover();hoverOpen=false;});
+  const triggerMove=movable($('trigger'),[$('trigger')]);
   function cancelHover(){clearTimeout(hoverTimer);clearTimeout(leaveTimer);hoverTimer=leaveTimer=undefined;hoverCandidate=null;}
   function endHover(){cancelHover();if(hoverOpen)open=false;hoverOpen=false;anchorKey=null;}
   function dismissHover(){if(!hoverOpen){cancelHover();return;}endHover();active=null;render();}
@@ -75,6 +86,7 @@ export function createInlineChecker() {
   function stop(){cancelAuto();endHover();generation++;pending=false;automaticRequest=false;clearTimeout(requestTimer);const old=port;port=null;old?.disconnect();}
   function clear(){
     if(autoCheck&&target&&readField(target)?.revision===state?.revision&&(checked||error||localEdit))cache.set(target,{localEdit,source,revision:state!.revision,issues,skipped,checked,notice,error});
+    triggerMove.reset();cardMove.reset();
     stop();pendingPaste=null;localEdit=null;reviewPlacement=null;trustedEdit=false;clearTimeout(editEventTimer);compositionTyped=false;target=null;state=null;source='';issues=[];undo=null;rects=[];open=listOpen=false;active=null;checked=false;resize.disconnect();mutations.disconnect();ancestors.disconnect();styles.disconnect();lastLayoutKey='';markWatchPoints=[];validateScheduled=false;clearInterval(timer);cancelAnimationFrame(frame);frame=0;host.remove();$('popover').insertBefore(detail,$('status'));$('marks').replaceChildren();$('mirror').replaceChildren();$('list').replaceChildren();$('related').replaceChildren();$('linked-note').textContent='';$('reason').textContent='';$('change').querySelector('ins')!.textContent='';
   }
   function invalidate(message='原文已变化，请重新检查。', allowLocal=false) {
@@ -130,7 +142,7 @@ export function createInlineChecker() {
     el.style.top=`${Math.max(y+8,Math.min(reviewPlacement.top,y+h-el.offsetHeight-8))}px`;
   }
   function keepContextVisible(){
-    if(!target||!active)return;
+    if(!target||!active||cardMove.moved)return;
     const word=rects.find(r=>r.id===active);if(!word)return;
     const el=$('popover'),box=el.getBoundingClientRect(),field=target.getBoundingClientRect();
     const v=visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
@@ -153,7 +165,7 @@ export function createInlineChecker() {
     $('trigger').hidden=!clip||composing||!preferencesReady||!source.trim()||triggerVisibility==='never'||triggerVisibility==='issues'&&!visibleIssues().length;
     $('popover').hidden=!clip||!open||composing;
     if(!clip||composing){$('marks').replaceChildren();rects=[];markWatchPoints=[];return;}
-    if(!$('trigger').hidden)place($('trigger'),clip);
+    if(!$('trigger').hidden){if(triggerMove.moved)triggerMove.fit();else place($('trigger'),clip);}
     // Hide during a site's modal or another extension overlay rather than paint above it.
     const midpoint=document.elementFromPoint((clip.left+clip.right)/2,(clip.top+clip.bottom)/2);
     if(!fieldContains(target,midpoint)&&midpoint!==host){$('trigger').hidden=true;$('popover').hidden=true;$('marks').replaceChildren();rects=[];return;}
@@ -187,7 +199,12 @@ export function createInlineChecker() {
     for(const el of existing.values())el.remove();
     $('geometry').textContent=geometryMessage;
     if(open){
-      if(listOpen&&reviewPlacement)placeReview();
+      if(cardMove.moved){
+        const viewport=visualViewport;
+        $('popover').style.maxWidth=Math.max(0,(viewport?.width??innerWidth)-16)+'px';
+        $('popover').style.maxHeight=Math.max(0,(viewport?.height??innerHeight)-16)+'px';
+        cardMove.fit();
+      }else if(listOpen&&reviewPlacement)placeReview();
       else {$('popover').classList.remove('context-tight');const at=listOpen?undefined:rects.find(r=>r.key===anchorKey)||rects.find(r=>r.id===active);place($('popover'),at?{left:at.left,right:at.left+at.width,top:at.hitTop,bottom:at.top+4}:$('trigger').hidden?clip:$('trigger').getBoundingClientRect(),!!at);}
     }
     lastLayoutKey=fieldLayoutKey(target,state,issues,host,markWatchPoints);
@@ -242,7 +259,7 @@ export function createInlineChecker() {
     const field=target;if(!current()||!field)return;
     // Return keyboard focus before hiding the controls; site focus handlers may change the target.
     field.focus({preventScroll:true});if(target!==field||!current())return;
-    endHover();reviewPlacement=null;open=listOpen=false;active=null;render();
+    cardMove.reset();endHover();reviewPlacement=null;open=listOpen=false;active=null;render();
   }
   function revealMarks(){
     if(!visibleIssues().length||skipped){render();return;}
@@ -252,6 +269,7 @@ export function createInlineChecker() {
   }
   function select(id:string|null,mark?:MarkRect,hover=false,fromList=false){
     if(!current()||id!==null&&!visibleIssues().some(i=>i.id===id))return;
+    if(!open)cardMove.reset();
     dictionaryFeedback='';cancelHover();hoverOpen=hover;anchorKey=mark?.key||null;listOpen=fromList||id===null;active=id;open=true;
     render();
     if(fromList){
@@ -339,7 +357,7 @@ export function createInlineChecker() {
     }catch(e){state=readField(field);source=state?.text||'';issues=[];localEdit=null;undo=null;checked=false;active=null;notice=(e as Error).message;error=true;}finally{applying=false;}render();if(localEdit&&!error)queueAuto();
   }
   root.addEventListener('pointerdown',e=>{if((e.target as Element).closest('button'))e.preventDefault();});
-  $('trigger').addEventListener('click',()=>{if(current()){const next=hoverOpen||!open;endHover();reviewPlacement=null;open=listOpen=next;active=null;render();}});
+  $('trigger').addEventListener('click',()=>{if(current()){const next=hoverOpen||!open;cardMove.reset();endHover();reviewPlacement=null;open=listOpen=next;active=null;render();}});
   $('run').addEventListener('click',event=>{if(event.isTrusted)run();});$('accept').addEventListener('click',accept);$('undo').addEventListener('click',undoAccept);
   $('close').addEventListener('click',()=>{if(pending&&!automaticRequest){stop();notice='已停止检查。';}collapse();});$('back').addEventListener('click',()=>{const index=visibleIssues().findIndex(i=>i.id===active);select(null);if(open)focusList(index);});
   $('cancel').addEventListener('click',()=>{stop();notice='已停止检查。';render();});
@@ -469,10 +487,10 @@ export function createInlineChecker() {
   },true);
   document.addEventListener('scroll',()=>{dismissHover();schedule();},true);window.addEventListener('resize',()=>{dismissHover();schedule(true);});visualViewport?.addEventListener('resize',()=>schedule(true));visualViewport?.addEventListener('scroll',()=>schedule());document.fonts?.addEventListener('loadingdone',()=>schedule(true));
   window.addEventListener('pagehide',()=>{clear();cache=new WeakMap();});document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else activate(document.activeElement);});
-  async function config(){const epoch=++configEpoch;preferencesReady=false;autoReady=false;clear();cache=new WeakMap();try{const c=await chrome.runtime.sendMessage({type:'config'});if(epoch!==configEpoch)return;
+  async function config(scheduleAuto=true){const epoch=++configEpoch;allowed=false;preferencesReady=false;autoReady=false;clear();cache=new WeakMap();try{const c=await chrome.runtime.sendMessage({type:'config'});if(epoch!==configEpoch)return;
     serviceStatus=checkServiceStatus(c||{});autoReady=serviceStatus.ready;
-    allowed=!!c?.settings&&!c.settings.blockedHosts.includes(location.hostname);locale=resolveLanguage(c?.settings?.uiLanguage);setLanguage(locale);
-    clear();if(allowed){await refreshDictionary();if(epoch!==configEpoch)return;activate(document.activeElement);await refreshPreferences();}
+    allowed=!!c?.settings&&c.features.writingEnabled&&!c.settings.blockedHosts.includes(location.hostname);locale=resolveLanguage(c?.settings?.uiLanguage);setLanguage(locale);
+    clear();if(allowed){await refreshDictionary();if(epoch!==configEpoch)return;activate(document.activeElement);await refreshPreferences(scheduleAuto);}
   }catch{allowed=false;clear();}}
   // Keep the actual right-click target, including right clicks inside nested rich text.
   // A changed draft or expired menu must never submit a different field silently.
@@ -486,6 +504,7 @@ export function createInlineChecker() {
   chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
     if(msg.type==='dictionaryChanged')void refreshDictionary();
     if(msg.type==='refreshConfig')configuration=config();
+    if(msg.type==='featuresChanged'&&msg.writingChanged)configuration=config(false);
     if(msg.type==='inlineConfigChanged'&&(!msg.origin||msg.origin===location.origin))void refreshPreferences(msg.passive!==true);
     if(msg.type==='checkField'&&sender.id===chrome.runtime.id&&!sender.tab){
       const captured=menuField;menuField=undefined;

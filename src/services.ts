@@ -1,3 +1,4 @@
+import {FEATURE_KEYS, readFeatures} from './features';
 import {DEFAULTS,DEFAULT_BASE_URL,LANGUAGES,languagePreferences,normalizeBaseUrl,apiOrigin,validKey,type Settings} from './core';
 import {encryptKey,decryptKey,type EncryptedKey} from './vault';
 import {encryptDeviceKey,decryptDeviceKey,removeDeviceKey,type DeviceEnvelope} from './device-vault';
@@ -26,7 +27,7 @@ export const serviceReady = Promise.all([
 });
 export async function serviceState(id?:string) {
   await serviceReady;
-  const local:any=await chrome.storage.local.get(['settings','serviceProfiles','activeServiceId','apiOrigins','onboardingComplete','onboardingStep','onboardingDismissed','writingIntroVersion','writingIntroStep']);
+  const local:any=await chrome.storage.local.get([...FEATURE_KEYS,'settings','serviceProfiles','activeServiceId','apiOrigins','onboardingComplete','onboardingStep','onboardingDismissed','writingIntroVersion','writingIntroStep']);
   const session:any=await chrome.storage.session.get(['serviceSessions','legacyMigrated']);
   const profiles=local.serviceProfiles as ServiceProfile[];
   const profile=profiles.find(p=>p.id===(id || local.activeServiceId));
@@ -34,11 +35,11 @@ export async function serviceState(id?:string) {
   const baseUrl=normalizeBaseUrl(profile.baseUrl),cached=session.serviceSessions?.[profile.id] as SessionKey|undefined;
   let apiKey=cached?.baseUrl===baseUrl?cached.apiKey:'',deviceError=false;
   if(!apiKey&&profile.deviceKey) {try{apiKey=await decryptDeviceKey(profile.deviceKey,baseUrl);}catch{deviceError=true;}}
-  return {writingIntroSeen:local.writingIntroVersion==='1.1',writingIntroStep:Math.min(5,Math.max(3,Number(local.writingIntroStep)||3)),onboardingDismissed:local.onboardingDismissed===true,onboardingComplete:local.onboardingComplete===true,onboardingStep:Math.min(5,Math.max(0,Number(local.onboardingStep)||0)),profile,profiles,activeServiceId:local.activeServiceId,apiOrigins:local.apiOrigins || [],sessions:session.serviceSessions || {},settings:{...DEFAULTS,...local.settings,...languagePreferences(local.settings || {}),baseUrl,model:profile.model} as Settings,apiKey,deviceError,deviceVault:profile.deviceKey,vault:profile.encryptedKey,storageMode:profile.storageMode,remember:!!profile.encryptedKey,credentialBaseUrl:profile.credentialBaseUrl,dataConsent:profile.dataConsent&&profile.consentBaseUrl===baseUrl,migrated:!!session.legacyMigrated};
+  return {features:readFeatures(local),writingIntroSeen:local.writingIntroVersion==='1.1',writingIntroStep:Math.min(5,Math.max(3,Number(local.writingIntroStep)||3)),onboardingDismissed:local.onboardingDismissed===true,onboardingComplete:local.onboardingComplete===true,onboardingStep:Math.min(5,Math.max(0,Number(local.onboardingStep)||0)),profile,profiles,activeServiceId:local.activeServiceId,apiOrigins:local.apiOrigins || [],sessions:session.serviceSessions || {},settings:{...DEFAULTS,...local.settings,...languagePreferences(local.settings || {}),baseUrl,model:profile.model} as Settings,apiKey,deviceError,deviceVault:profile.deviceKey,vault:profile.encryptedKey,storageMode:profile.storageMode,remember:!!profile.encryptedKey,credentialBaseUrl:profile.credentialBaseUrl,dataConsent:profile.dataConsent&&profile.consentBaseUrl===baseUrl,migrated:!!session.legacyMigrated};
 }
 export async function publicServiceConfig(id?:string) {
   const c=await serviceState(id);
-  return {writingIntroSeen:c.writingIntroSeen,writingIntroStep:c.writingIntroStep,onboardingDismissed:c.onboardingDismissed,onboardingComplete:c.onboardingComplete,onboardingStep:c.onboardingStep,profileId:c.profile.id,profileName:c.profile.name,activeServiceId:c.activeServiceId,profiles:c.profiles.map(p=>({id:p.id,name:p.name,baseUrl:p.baseUrl,model:p.model,storageMode:p.storageMode})),apiOrigins:c.apiOrigins,settings:c.settings,hasKey:!!c.apiKey,hasVault:!!c.vault,remember:c.remember,storageMode:c.storageMode,deviceError:c.deviceError,dataConsent:c.dataConsent,migrated:c.migrated};
+  return {features:c.features,writingIntroSeen:c.writingIntroSeen,writingIntroStep:c.writingIntroStep,onboardingDismissed:c.onboardingDismissed,onboardingComplete:c.onboardingComplete,onboardingStep:c.onboardingStep,profileId:c.profile.id,profileName:c.profile.name,activeServiceId:c.activeServiceId,profiles:c.profiles.map(p=>({id:p.id,name:p.name,baseUrl:p.baseUrl,model:p.model,storageMode:p.storageMode})),apiOrigins:c.apiOrigins,settings:c.settings,hasKey:!!c.apiKey,hasVault:!!c.vault,remember:c.remember,storageMode:c.storageMode,deviceError:c.deviceError,dataConsent:c.dataConsent,migrated:c.migrated};
 }
 async function persistProfile(profile:ServiceProfile,c:Awaited<ReturnType<typeof serviceState>>,extra:object={}) {
   await chrome.storage.local.set({serviceProfiles:c.profiles.map(p=>p.id===profile.id?profile:p),...extra});

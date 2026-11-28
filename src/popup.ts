@@ -1,13 +1,15 @@
+import {FEATURE_KEYS,FEATURES_OFF} from './features';
 import './ui.css';
 import {prefersSidebar} from './surfaces';
 import {localize, setLanguage} from './i18n';
 localize(document);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let tab: chrome.tabs.Tab | undefined, origin = '';
+let toolsEnabled=false;
 let panelWindowId:number|undefined;
-void chrome.windows.getCurrent().then(w=>{panelWindowId=w.id;$<HTMLButtonElement>('open-panel').disabled=panelWindowId===undefined;}).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
+void chrome.windows.getCurrent().then(w=>{panelWindowId=w.id;$<HTMLButtonElement>('open-panel').disabled=!toolsEnabled||panelWindowId===undefined;}).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
 $('open-panel').addEventListener('click',()=>{
-  if(panelWindowId===undefined)return;
+  if(!toolsEnabled||panelWindowId===undefined)return;
   // Call directly in the click gesture; no site injection or clipboard read is needed.
   void chrome.sidePanel.open({windowId:panelWindowId}).then(()=>window.close()).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
 });
@@ -15,13 +17,20 @@ function status(text: string, error = false) { $('status').textContent = text; $
 async function refresh() {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const c = await chrome.runtime.sendMessage({ type: 'config' }); setLanguage(c.settings.uiLanguage);
+  const {translationEnabled,writingEnabled}=c.features;
+  toolsEnabled=translationEnabled||writingEnabled;
+  $<HTMLButtonElement>('open-panel').disabled=!toolsEnabled||panelWindowId===undefined;
+  $<HTMLButtonElement>('open').disabled=!toolsEnabled;
+  $('open').firstChild!.textContent=translationEnabled?'翻译当前选区':'改写当前选区';
+  $('open-panel').firstChild!.textContent=translationEnabled&&writingEnabled?'打开翻译与写作面板':translationEnabled?'打开翻译面板':'打开写作面板';
+  status('');
   $('key-state').textContent = !c.dataConsent ? '请在设置中确认数据处理说明' : c.hasKey ? `Key 已就绪 · ${c.settings.model}` : c.hasVault ? 'Key 已锁定，请打开设置解锁' : '首次使用：请在设置中填写 API Key';
-  $('writing-intro-notice').hidden=!c.onboardingComplete||c.writingIntroSeen;
+  $('writing-intro-notice').hidden=!writingEnabled||!c.onboardingComplete||c.writingIntroSeen;
   const sidebarOnly=prefersSidebar(tab?.url||'');
   $('open').hidden=sidebarOnly;
   $('open-panel').classList.toggle('primary',sidebarOnly);
   document.querySelector<HTMLElement>('.actions')!.hidden=sidebarOnly;
-  if(sidebarOnly)status('此页面使用侧边栏；粘贴原文，或选中文字后右键翻译。');
+  if(sidebarOnly&&translationEnabled)status('此页面使用侧边栏；粘贴原文，或选中文字后右键翻译。');
   const supported = !!tab?.url && /^https?:/.test(tab.url);
   if (supported) {
     const u = new URL(tab!.url!); origin = `${u.protocol}//${u.hostname}/*`; $('host').textContent = u.hostname;
@@ -31,9 +40,11 @@ async function refresh() {
   } else {
     $('host').textContent = '此页面不支持划词';
     for (const id of ['open','enable','toggle']) $<HTMLButtonElement>(id).disabled = true;
-    status('可打开面板，粘贴文字进行翻译和修改。');
+    if(toolsEnabled)status('可打开面板，粘贴原文。');
   }
+  if(!toolsEnabled)status(FEATURES_OFF);
 }
+chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&FEATURE_KEYS.some(key=>key in changes))void refresh();});
 void refresh().catch(() => status('无法读取当前页，请重新打开扩展。', true));
 $('settings').addEventListener('click', () => { void chrome.runtime.openOptionsPage(); });
 $('open').addEventListener('click', async () => {

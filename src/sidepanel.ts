@@ -1,3 +1,4 @@
+import {FEATURE_KEYS} from './features';
 import {createPanel} from './panel';
 const panel=createPanel({container:document.getElementById('panel')!,onClose:()=>window.close()});
 let windowId=0,sourceTabId=-1,lastSelection='',inboxQueue=Promise.resolve();
@@ -9,6 +10,7 @@ async function receive(){
 function receiveNext(){inboxQueue=inboxQueue.catch(()=>{}).then(receive);}
 chrome.storage.onChanged.addListener((changes,area)=>{
   if(area==='session'&&changes['panel:'+windowId]?.newValue)receiveNext();
+  if(area==='local'&&FEATURE_KEYS.some(key=>key in changes))void panel.refresh(true);
   if(area==='local'&&(changes.settings||changes.activeServiceId||changes.serviceProfiles))void panel.refresh();
 });
 chrome.tabs.onUpdated.addListener((id,c)=>{if(id===sourceTabId&&c.status==='loading')panel.clear();});

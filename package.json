@@ -1,6 +1,6 @@
 {
   "name": "lingo-chrome-extension",
-  "version": "1.2.0-dev.1",
+  "version": "1.2.0-dev.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "store:assets": "node scripts/store-assets.mjs",
     "package:store": "python3 scripts/package-store.py",
     "test:review": "node tests/review.mjs",
+    "test:feature-switches": "node tests/feature-switches.mjs",
     "test:features": "node tests/features.mjs",
     "test:onboarding": "node tests/onboarding.mjs",
     "test:writing-guide": "node tests/writing-guide.mjs",

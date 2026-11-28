@@ -87,3 +87,10 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .visibility-options{border:0;padding:0;margin:18px 0 0;min-width:0}.visibility-options legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:600}.visibility-choices{display:grid;gap:0}.visibility-choice{display:flex;align-items:center;gap:10px;margin:0;min-width:0;min-height:34px;padding:6px 0;font-size:13px;font-weight:400;cursor:pointer}.visibility-choice input[type=radio]{appearance:none;display:grid;place-content:center;flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;border:1.5px solid #a9b8a3;border-radius:50%;background:#fff;box-shadow:none;outline:none;cursor:pointer}.visibility-choice input[type=radio]::before{content:'';width:8px;height:8px;border-radius:50%;background:#2a513a;transform:scale(0);transition:transform .12s}.visibility-choice input[type=radio]:checked{border-color:#2a513a}.visibility-choice input[type=radio]:checked::before{transform:scale(1)}.visibility-choice:hover input[type=radio]:not(:disabled){border-color:#578264}.visibility-choice span{min-width:0;line-height:1.5;color:#344a39}.visibility-choice input:checked+span{color:#254e35;font-weight:500}.visibility-choice input[type=radio]:focus-visible{outline:2px solid #719263;outline-offset:3px}.visibility-choice input:disabled{opacity:.5;cursor:default}.visibility-choice input:disabled+span{opacity:.5}
 @media(max-width:540px){.visibility-choice{min-height:44px}}
 @media(forced-colors:active){.visibility-choice input[type=radio]{appearance:auto}.visibility-choice input[type=radio]::before{display:none}.visibility-choice input[type=radio]:focus-visible{outline-color:Highlight}}
+
+#feature-settings h3{margin:0 0 12px}#feature-error:empty{display:none}
+#setup-dialog.user-positioned{position:fixed;margin:0;right:auto;bottom:auto}
+.setup-chrome{cursor:grab;touch-action:none;user-select:none}
+.setup-chrome:active{cursor:grabbing}
+.setup-chrome::before{content:"";position:absolute;top:20px;left:calc(50% - 16px);width:32px;height:4px;border-radius:4px;background:#c0cdc1}
+.setup-chrome:focus-visible{outline:2px solid #578e70;outline-offset:-4px}

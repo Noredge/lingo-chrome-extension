@@ -1,4 +1,52 @@
 {
+  "功能开关": [
+    "功能開關",
+    "Features"
+  ],
+  "翻译与查词": [
+    "翻譯與查詞",
+    "Translation and word lookup"
+  ],
+  "翻译选中文字，查询单词与短语。": [
+    "翻譯選取的文字，查詢單字與片語。",
+    "Translate selections and look up words and phrases."
+  ],
+  "改写与检查": [
+    "改寫與檢查",
+    "Rewriting and checking"
+  ],
+  "改写选区、校对文字，在输入框中检查建议。": [
+    "改寫選取範圍、校對文字，在輸入框中檢視建議。",
+    "Rewrite selections, proofread text, and review suggestions as you type."
+  ],
+  "所有功能已关闭，可在设置中开启。": [
+    "所有功能已關閉，可在設定中開啟。",
+    "All features are off. Turn them on in Settings."
+  ],
+  "此功能已关闭，可在设置中开启。": [
+    "此功能已關閉，可在設定中開啟。",
+    "This feature is off. Turn it on in Settings."
+  ],
+  "改写当前选区": [
+    "改寫目前選取的文字",
+    "Rewrite selection"
+  ],
+  "打开写作面板": [
+    "開啟寫作面板",
+    "Open writing panel"
+  ],
+  "打开翻译面板": [
+    "開啟翻譯面板",
+    "Open translation panel"
+  ],
+  "可打开面板，粘贴原文。": [
+    "可開啟面板，貼上原文。",
+    "Open the panel to paste text."
+  ],
+  "保存失败，请重试。": [
+    "儲存失敗，請重試。",
+    "Could not save. Please try again."
+  ],
   "免解锁模式不使用密码锁定；请删除 Key，或改为加密保存。": [
     "免解鎖模式不使用密碼鎖定；請刪除 Key，或改為加密儲存。",
     "Remember mode has no password lock. Delete the Key or switch to password encryption."
