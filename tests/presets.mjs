@@ -81,9 +81,9 @@ try{
   await host.locator('.launcher').click();await host.locator('.translate-actions').getByRole('button',{name:'复制',exact:true}).waitFor();
  };
  const close=()=>host.getByRole('button',{name:'关闭',exact:true}).click();
- await open();assert(await host.locator('.source-editor').isVisible());assert.equal(await host.locator('.source-editor').inputValue(),'I has a plan.');
+ await open();assert(await host.locator('.source-editor').isHidden());await host.locator('.source summary').click();assert(await host.locator('.source-editor').isVisible());assert.equal(await host.locator('.source-editor').inputValue(),'I has a plan.');
  await host.locator(`[data-preset="${polite}"]`).waitFor();assert.equal(await host.locator('.saved-presets button').count(),(await state()).items.length);
- check('floating source opens expanded and editable; presets are shared with the sidebar');
+ check('floating source expands for editing; presets are shared with the sidebar');
  await host.locator('.source-editor').fill('I has a different plan.');
  assert.equal(await host.locator('.translate-actions button').count(),0);assert.equal(await page.locator('#editor').inputValue(),'Before. I has a plan. After.');
  await host.locator(`[data-preset="${polite}"]`).click();await done(host);
@@ -95,7 +95,7 @@ try{
  assert.equal(await page.locator('#editor').inputValue(),'Before. I have a different plan. After.');
  await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await page.locator('#editor').inputValue(),'Before. I has a plan. After.');await close();
  check('saved preset uses edited source; comparison, original-range replacement and native undo agree');
- await open();await host.locator('.source-editor').fill('I has a new translation source.');await host.locator('.source-submit').click();
+ await open();await host.locator('.source summary').click();await host.locator('.source-editor').fill('I has a new translation source.');await host.locator('.source-submit').click();
  await host.locator('.translate-actions').getByRole('button',{name:'复制',exact:true}).waitFor();assert.equal(calls.at(-1).source_text,'I has a new translation source.');
  assert.equal(await host.locator('.translate-actions').getByRole('button',{name:'替换选中文字',exact:true}).isEnabled(),true);
  const invalidCalls=calls.length;
@@ -119,7 +119,7 @@ try{
  await manager.locator(`[data-preset-id="${grammar}"]`).getByRole('button',{name:'删除预设',exact:true}).click();await manager.getByRole('button',{name:'确认删除',exact:true}).click();
  await host.locator(`[data-preset="${grammar}"]`).waitFor({state:'detached'});await side.locator(`[data-preset="${grammar}"]`).waitFor({state:'detached'});
  assert.equal(await host.locator('.write-actions button').count(),0);check('deletion can be cancelled; confirmed deletion updates both surfaces and clears its result');
- await host.locator('.source-editor').fill('I has a layout preview.');await host.locator(`[data-preset="${polite}"]`).click();await done(host);await host.getByRole('button',{name:'对比',exact:true}).click();
+ if(await host.locator('.source-editor').isHidden())await host.locator('.source summary').click();await host.locator('.source-editor').fill('I has a layout preview.');await host.locator(`[data-preset="${polite}"]`).click();await done(host);await host.getByRole('button',{name:'对比',exact:true}).click();
  await close();
  await settings.setViewportSize({width:360,height:800});await manager.getByRole('button',{name:'新增预设',exact:true}).click();await manager.locator('.preset-name').fill('窄窗口');await manager.locator('.preset-instruction').fill('保留原意，缩短句子。');assert.equal(await settings.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await manager.locator('.cancel-preset').click();check('preset management fits a narrow settings page');
  await settings.close();const newSettings=ctx.waitForEvent('page');await side.getByRole('button',{name:'管理预设',exact:true}).click();settings=await newSettings;await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());check('Manage presets opens a new settings tab at the section when none exists');

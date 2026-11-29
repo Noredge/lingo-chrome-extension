@@ -15,6 +15,7 @@ export function createWritingSettings(){
   function status(text:string,error=false,site=false){const output=$(site?'site-overrides-status':'writing-status');output.textContent=text;output.classList.toggle('error',error);}
   const dirty=()=>!!base&&(auto.checked!==base.autoCheck||style.checked!==base.includeStyle||visibilityValue()!==base.triggerVisibility);
   function update(){
+    $('auto-helper').textContent=auto.checked?'在已授权的编辑区自动检查。首次检查发送全文，长文局部修改发送变化句段及上下文，必要时发送全文。':'在输入框里右键选择「用 Lingo 检查当前输入框」，或从 Lingo 工具栏菜单选择「检查当前输入框」。';
     controls.disabled=!state||busy;
     $<HTMLButtonElement>('save-writing').disabled=!state||busy||!dirty();
     $('writing-unsaved').hidden=!dirty();$('site-overrides').inert=busy;$('add-override-form').inert=!state||busy;

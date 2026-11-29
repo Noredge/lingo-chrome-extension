@@ -1,4 +1,16 @@
 {
+  "检查当前输入框": [
+    "檢查目前的輸入框",
+    "Check current field"
+  ],
+  "输入框已变化，请重新点入要检查的文字。": [
+    "輸入框已變更，請重新點入要檢查的文字。",
+    "The field changed. Focus the text you want to check and reopen Lingo."
+  ],
+  "在输入框里右键选择「用 Lingo 检查当前输入框」，或从 Lingo 工具栏菜单选择「检查当前输入框」。": [
+    "在輸入框裡按右鍵選擇「用 Lingo 檢查目前輸入框」，或從 Lingo 工具列選單選擇「檢查目前的輸入框」。",
+    "Right-click the field and choose “Check this text field with Lingo”, or open the Lingo toolbar menu and choose “Check current field”."
+  ],
   "功能开关": [
     "功能開關",
     "Features"

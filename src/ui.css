@@ -94,3 +94,5 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .setup-chrome:active{cursor:grabbing}
 .setup-chrome::before{content:"";position:absolute;top:20px;left:calc(50% - 16px);width:32px;height:4px;border-radius:4px;background:#c0cdc1}
 .setup-chrome:focus-visible{outline:2px solid #578e70;outline-offset:-4px}
+
+#check-field{margin-bottom:8px}

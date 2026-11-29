@@ -36,6 +36,25 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     <section class="lookup" hidden><p class="lookup-hint">了解词性、含义和使用场景。释义跟随界面语言。</p><div class="lookup-content"></div><div class="result-status lookup-status" role="status" aria-live="polite"></div><div class="result-actions lookup-actions"></div></section></div>
     <footer><span class="notice" role="status">仅发送选中文字</span><span class="model" translate="no"></span></footer>`;
   const $ = <T extends Element = HTMLElement>(s: string) => panel.querySelector<T>(s)!;
+  const body=$('.body');
+  const sections=Array.from(body.children);
+  const sourceDetails=$<HTMLDetailsElement>('.source');
+  const preview=document.createElement('span');preview.className='source-preview';preview.translate=false;preview.dir='auto';
+  const summaryLine=document.createElement('span');summaryLine.className='source-summary-line';
+  const sourceLabel=document.createElement('span');sourceLabel.textContent='原文';
+  summaryLine.append(sourceLabel,preview,$('.count'));sourceDetails.querySelector('summary')!.replaceChildren(summaryLine);
+  let selectionLayout=false;
+  function arrangeTools(){
+    const writingFirst=features.writingEnabled&&(!features.translationEnabled||selectionTask==='writing');
+    const first=selectionLayout ? $(toolView==='lookup'?'.lookup':writingFirst?'.writing':'.translation') : sourceDetails;
+    if(body.firstElementChild===first)return;
+    let cursor=body.firstElementChild;
+    for(const section of [first,...sections.filter(el=>el!==first)]){
+      if(section!==cursor)body.insertBefore(section,cursor);
+      cursor=section.nextElementSibling;
+    }
+  }
+  let selectionTask:'translation'|'writing'='translation';
   const language = $<HTMLSelectElement>('.language');
   type Conversation = {parent:HTMLElement; drawer:HTMLElement; scroller:HTMLElement; list:HTMLElement; heading:HTMLElement; live:HTMLElement; actions:HTMLElement; owner?:Result; version?:ResultVersion; pending?:Result; signature?:string};
   const conversations = new Map<'translate'|'write',Conversation>();
@@ -83,7 +102,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   const sourceEditor=document.createElement('textarea');
   if(sourceEditor){
     sourceEditor.className='source-editor';sourceEditor.rows=docked?5:3;sourceEditor.setAttribute('aria-label','编辑原文');sourceEditor.placeholder='在此粘贴或修改原文…';sourceEditor.dir='auto';
-    $('.source summary').firstChild!.textContent='原文 ';$('.source-text').setAttribute('hidden','');$('.source').append(sourceEditor);
+    $('.source-text').setAttribute('hidden','');$('.source').append(sourceEditor);
     const actions=document.createElement('div');actions.className='source-actions';const submit=document.createElement('button');submit.type='button';submit.className='source-submit';submit.textContent='翻译';actions.append(submit);$('.source').append(actions);
     const submitSource=()=>{const text=sourceEditor.value;if(!text.trim()||text.length>MAX_TEXT)return;start(sourceMode());};
     submit.addEventListener('click',submitSource);
@@ -94,7 +113,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     });
     sourceEditor.addEventListener('input',()=>{
       resultFocus=null;generation++;stopAll();if(docked){snap?.cleanup?.();snap=null;}activeLookup=activeWriting=activeTranslation='';writeView='result';render();$('.write-output').hidden=true;
-      $('.source-text').textContent=sourceEditor.value;$('.count').textContent=`${sourceEditor.value.length} 字符`;
+      preview.textContent=sourceEditor.value;$('.source-text').textContent=sourceEditor.value;$('.count').textContent=`${sourceEditor.value.length} 字符`;
       renderTool();
       notifySource();
       $('.translate-status').textContent=sourceEditor.value.length>MAX_TEXT?'选中文字过长，请缩短到 16,000 个字符以内。':'点击翻译或选择写作工具，更新结果。';
@@ -241,6 +260,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   new ResizeObserver(() => { if (!panel.hidden && snap) position(panel, snap.rect); }).observe(panel);
   function stopAll() { results.forEach(r => { clearTimeout(r.timer); r.port?.disconnect(); clearTimeout(r.pending?.timer); r.pending?.port?.disconnect(); }); results.clear(); }
   function close() {
+    selectionLayout=false;preview.textContent='';
     gesture = null; panel.classList.remove('adjusting'); presetControls.reset();
     generation++; stopAll(); snap?.cleanup?.(); candidate?.cleanup?.(); snap = candidate = null; activeLookup = activeWriting = activeTranslation = ''; writeView = 'result'; render(); panel.hidden = launcher.hidden = true;
     for (const selector of ['.source-text','.translate-text','.write-text','.translate-status','.write-status','.translate-actions','.write-actions']) $(selector).replaceChildren();
@@ -264,14 +284,15 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   function show(snapshot: Snapshot, targetLanguage=settings.language, initialMode?:'translate'|'proofread') {
     if(!hasTools()||initialMode&&!features[featureFor(initialMode)]){snapshot.cleanup?.();return;}
     resultFocus=null;
+    selectionLayout=true;selectionTask=initialMode==='proofread'?'writing':'translation';preview.textContent=snapshot.text;
     $('.source').hidden=false; presetControls.reset();void presetControls.refresh();
     generation++; stopAll(); snap?.cleanup?.(); if (candidate && candidate !== snapshot) candidate.cleanup?.();
     snap = snapshot; snapshot.onStale = () => { if (snap === snapshot) invalidate(); }; candidate = null; writeView = 'result'; activeLookup = activeWriting = activeTranslation = ''; selectedMode = 'proofread';
     $<HTMLInputElement>('.custom input').value = '';
     $('.write-output').hidden = true;
     $('.source-text').textContent = snapshot.text; $('.count').textContent = `${snapshot.text.length} 字符`;
-    $<HTMLDetailsElement>('.source').open=true;if(sourceEditor){sourceEditor.value=snapshot.text;$<HTMLButtonElement>('.source-submit').disabled=!snapshot.text.trim()||snapshot.text.length>MAX_TEXT;}
-    mount(); panel.hidden = false; launcher.hidden = true; position(panel, snapshot.rect);
+    sourceDetails.open=false;if(sourceEditor){sourceEditor.value=snapshot.text;$<HTMLButtonElement>('.source-submit').disabled=!snapshot.text.trim()||snapshot.text.length>MAX_TEXT;}
+    mount(); panel.hidden = false; launcher.hidden = true; body.scrollTop=0;position(panel, snapshot.rect);
     notifySource();
     language.value = targetLanguage;
     if(initialMode)toolView='writing';
@@ -297,6 +318,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (!snap && docked && sourceEditor.value.trim() && sourceEditor.value.length<=MAX_TEXT)snap={text:sourceEditor.value,kind:'read',rect:new DOMRect()};
     if (!current()) return;
     notifySource();
+    if(mode!=='lookup')selectionTask=mode==='translate'?'translation':'writing';
     const k = key(mode, instruction,preset);
     writingToReveal=mode==='translate'||mode==='lookup'?'':k;
     if (mode === 'translate') { resultFocus=null;const writing=results.get(activeWriting);if(writing)writing.refineOpen=false; if (activeTranslation !== k) cancelResult(activeTranslation); activeTranslation = k; }
@@ -517,6 +539,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     renderConversation(k,prefix,scroll);
   }
   function renderTool() {
+    arrangeTools();
     const lookup = toolView === 'lookup';
     $('.tool-tabs').hidden=!features.translationEnabled;
     $('[data-tool=writing]').textContent=features.writingEnabled?'写作工具':'翻译';

@@ -506,17 +506,25 @@ export function createInlineChecker() {
     if(msg.type==='refreshConfig')configuration=config();
     if(msg.type==='featuresChanged'&&msg.writingChanged)configuration=config(false);
     if(msg.type==='inlineConfigChanged'&&(!msg.origin||msg.origin===location.origin))void refreshPreferences(msg.passive!==true);
-    if(msg.type==='checkField'&&sender.id===chrome.runtime.id&&!sender.tab){
-      const captured=menuField;menuField=undefined;
+    const toolbar=msg.type==='toolbarCheck'&&sender.url===chrome.runtime.getURL('popup.html');
+    if(sender.id===chrome.runtime.id&&(toolbar||msg.type==='checkField'&&!sender.tab)){
+      const prepared=toolbar?window.__lingoToolbarField:undefined;
+      if(toolbar){
+        delete window.__lingoToolbarField;
+        if(!prepared||prepared.token!==msg.token){reply({ok:false});return;}
+      }
+      const captured=toolbar?undefined:menuField;
+      if(!toolbar)menuField=undefined;
       void configuration.then(async()=>{
-        const field=captured?captured.field:fieldFor(document.activeElement);
+        const field=prepared?.field??(captured?captured.field:fieldFor(document.activeElement));
         if(!allowed||!supportedField(field))return;
+        if(prepared&&(fieldFor(document.activeElement)!==field||readField(field)?.revision!==prepared.revision))return;
         if(captured&&(Date.now()-captured.created>30000||readField(field)?.revision!==captured.revision))return;
         const revision=readField(field)?.revision;
         field.focus({preventScroll:true});activate(field);await refreshPreferences(false);
-        if(target!==field||readField(field)?.revision!==revision||!current())return;
-        cancelAuto();endHover();reviewPlacement=null;active=null;open=listOpen=true;render();run();
-      }).finally(()=>reply({ok:true}));return true;
+        if(target!==field||readField(field)?.revision!==revision||!current()||prepared&&fieldFor(document.activeElement)!==field)return;
+        cancelAuto();endHover();reviewPlacement=null;active=null;open=listOpen=true;render();run();return true;
+      }).then(started=>reply({ok:toolbar?!!started:true}),()=>reply({ok:false}));return true;
     }
   });
 }

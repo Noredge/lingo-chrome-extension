@@ -46,3 +46,10 @@ header{display:flex;align-items:center;justify-content:space-between;padding:17p
 
 /* Saved and built-in rewrites share one grid; management remains on demand. */
 .writing-controls .section-title .manage-presets{font-size:10px;padding:3px 7px;background:transparent;flex-shrink:0}.presets .saved-presets{display:contents;margin:0}.presets .saved-presets button{padding:8px 3px;min-width:0;text-align:center}
+
+.source-summary-line{display:inline-flex;align-items:baseline;gap:8px;width:calc(100% - 18px);vertical-align:middle}
+.source-summary-line .count{margin-inline-start:auto;white-space:nowrap}
+.source-preview{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#596b60}
+.source[open] .source-preview{display:none}
+.body>.translation:first-child .translate-text{max-height:min(240px,38vh);overflow:auto}
+.body>.translation:first-child+.source{border-top:1px solid #e3e8de;margin-top:0;padding-top:11px}

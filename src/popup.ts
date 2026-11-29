@@ -1,3 +1,4 @@
+import {findToolbarTarget,checkToolbarTarget} from './toolbar-check';
 import {FEATURE_KEYS,FEATURES_OFF} from './features';
 import './ui.css';
 import {prefersSidebar} from './surfaces';
@@ -14,7 +15,18 @@ $('open-panel').addEventListener('click',()=>{
   void chrome.sidePanel.open({windowId:panelWindowId}).then(()=>window.close()).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
 });
 function status(text: string, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+let checkTarget:Awaited<ReturnType<typeof findToolbarTarget>>;
+let blockedHosts:string[]=[],refreshId=0;
+const checkButton=$<HTMLButtonElement>('check-field');
+checkButton.addEventListener('click',async()=>{
+  if(!checkTarget||checkButton.disabled)return;
+  checkButton.disabled=true;
+  try{if(await checkToolbarTarget(checkTarget,blockedHosts)){window.close();return;}}catch{}
+  await refresh();status('输入框已变化，请重新点入要检查的文字。',true);
+});
 async function refresh() {
+  const id=++refreshId;
+  checkTarget=undefined;checkButton.hidden=true;checkButton.disabled=true;
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const c = await chrome.runtime.sendMessage({ type: 'config' }); setLanguage(c.settings.uiLanguage);
   const {translationEnabled,writingEnabled}=c.features;
@@ -43,6 +55,13 @@ async function refresh() {
     if(toolsEnabled)status('可打开面板，粘贴原文。');
   }
   if(!toolsEnabled)status(FEATURES_OFF);
+  blockedHosts=c.settings.blockedHosts;
+  if(writingEnabled&&!sidebarOnly&&tab?.id&&tab.url&&!blockedHosts.includes(new URL(tab.url).hostname)){
+    const target=await findToolbarTarget(tab.id,blockedHosts).catch(()=>undefined);
+    if(id!==refreshId)return;
+    checkTarget=target;checkButton.hidden=!target;checkButton.disabled=!target;
+  }
+  $('open').classList.toggle('primary',!checkTarget);
 }
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&FEATURE_KEYS.some(key=>key in changes))void refresh();});
 void refresh().catch(() => status('无法读取当前页，请重新打开扩展。', true));
