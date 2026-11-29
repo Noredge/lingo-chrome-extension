@@ -40,6 +40,7 @@ try {
   const host = page.locator('#lingo-extension-root'), editor = host.locator('.source-editor');
   const compare = host.locator('[data-view=compare]'), result = host.locator('[data-view=result]');
   await editor.waitFor();
+  await host.locator('.rewrite-options > summary').click();
   const done = () => host.locator('.write-actions button').filter({hasText: /^(复制|複製|Copy)$/}).waitFor();
   const write = async (source, target, mode = 'proofread') => {
     output = target; behavior = 'ok'; await editor.fill(source);

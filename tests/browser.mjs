@@ -35,6 +35,10 @@ try{
  await options.screenshot({path:path.join(evidence,'settings.png'),fullPage:true});check('unpacked extension loads; settings renders without remote assets');
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  await page.goto(url); const host=page.locator('#lingo-extension-root');
+ const chooseRewrite=async(panel,name)=>{
+  if(await panel.locator('.rewrite-options:not([open]) > summary').isVisible())await panel.locator('.rewrite-options > summary').click();
+  await panel.getByRole('button',{name,exact:true}).click();
+ };
  const selectRead=async(selector='#read')=>{
   await page.evaluate(()=>document.activeElement?.blur());
   await page.locator(selector).scrollIntoViewIfNeeded();
@@ -64,8 +68,8 @@ try{
  assert.match(credentialMutation.error,/设置页/);check('webpage content scripts cannot unlock, save, lock or delete credentials');
  await selectRead();await done();assert.equal(await host.locator('.translate-text').textContent(),'那些安静的时刻，往往最令人难忘。');check('site-authorized selection launcher and streamed translation');
  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:url});await page.bringToFront();await host.locator('.translate-actions').getByRole('button',{name:'复制',exact:true}).click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'那些安静的时刻，往往最令人难忘。');check('copy writes the complete result to clipboard');
- await host.getByRole('button',{name:'专业',exact:true}).click();await done('write');assert.equal(JSON.parse(calls.at(-1).input).source_text,'The quiet moments are often the ones we remember best.');check('rewrite receives original text instead of translation');
- const count=calls.length;await host.getByRole('button',{name:'专业',exact:true}).click();await page.waitForTimeout(100);assert.equal(calls.length,count);check('same-selection completed results reused without duplicate request');
+ await chooseRewrite(host,'专业');await done('write');assert.equal(JSON.parse(calls.at(-1).input).source_text,'The quiet moments are often the ones we remember best.');check('rewrite receives original text instead of translation');
+ const count=calls.length;await chooseRewrite(host,'专业');await page.waitForTimeout(100);assert.equal(calls.length,count);check('same-selection completed results reused without duplicate request');
  await host.getByLabel('自定义修改要求').fill('More polite');await host.getByRole('button',{name:'执行自定义改写'}).click();await done('write');assert.equal(JSON.parse(calls.at(-1).input).editing_request,'More polite');check('custom instruction stays separate from source');
  await host.getByLabel('翻译目标语言').press('e');assert.equal(await host.getByLabel('翻译目标语言').inputValue(),'English');await done();assert.match(calls.at(-1).instructions,/into English/);check('target language changes trigger translation');await close();
  assert.deepEqual(await options.getByLabel('浮窗默认目标语言').locator('option').allTextContents(),['简体中文','English']);
@@ -83,7 +87,7 @@ try{
  let placed=await host.locator('.panel').boundingBox();assert(Math.abs(placed.x-20)<2&&Math.abs(placed.y-20)<2);
  const sourceBefore=await host.locator('.source-text').textContent();await drag('.resize-handle[data-edge=se]',190,100);
  let sized=await host.locator('.panel').boundingBox();assert(sized.width>placed.width+180&&sized.height>placed.height+90);
- await host.getByRole('button',{name:'专业',exact:true}).click();await done('write');
+ await chooseRewrite(host,'专业');await done('write');
  const stable=await host.locator('.panel').boundingBox();assert.deepEqual(stable,sized);assert.equal(await host.locator('.source-text').textContent(),sourceBefore);
  check('drag and resize retain source selection; generated content does not move or resize manual layout');
  // Give each edge enough viewport space now that the source editor is expanded.
@@ -120,7 +124,7 @@ try{
  await options.waitForFunction(async()=> (await chrome.runtime.sendMessage({type:'config'})).settings.language === '简体中文');
  await options.reload();await options.getByText('已授权部分站点 · 可开启所有普通网页',{exact:true}).waitFor();await options.getByRole('button',{name:'一键授权所有普通网页'}).waitFor();
  check('permission onboarding reflects actual grants and offers explicit all-sites action');
- await selectInput('#editor',8,34);await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');
+ await selectInput('#editor',8,34);await done();await chooseRewrite(host,'校对');await done('write');
  await drag('.drag-handle',100,0);await drag('.resize-handle[data-edge=se]',80,20);
  assert.equal(await host.locator('[data-view=result]').getAttribute('aria-pressed'),'true');
  await host.getByRole('button',{name:'对比',exact:true}).click();
@@ -133,10 +137,10 @@ try{
  await host.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();
  assert.equal(await page.locator('#editor').inputValue(),'Before. Can you send it to me today? After.');assert.equal(await page.locator('#state').textContent(),'Before. Can you send it to me today? After.');check('replacement from comparison uses final text, preserves surrounding text and emits native input');
  await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.equal(await page.locator('#editor').inputValue(),'Before. Can you send me it today? After.');check('native undo restores textarea edit');await close();
- await selectInput('#input',5,18);await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();assert.equal(await page.locator('#input').inputValue(),'One. I have a plan. Two.');check('single-line input replaces just selected words');await close();
+ await selectInput('#input',5,18);await done();await chooseRewrite(host,'校对');await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();assert.equal(await page.locator('#input').inputValue(),'One. I have a plan. Two.');check('single-line input replaces just selected words');await close();
  await selectInput('#editor',8,34);await done();await page.locator('#editor').evaluate(el=>{el.value+=' User continued typing.';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();assert.equal(await host.locator('.translate-actions button').count(),0);assert.equal(await host.locator('.translate-text').textContent(),'');check('stale source invalidates old results and actions');await close();
- await selectInput('#editor',8,34);await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');
+ await selectInput('#editor',8,34);await done();await chooseRewrite(host,'校对');await done('write');
  await page.locator('#input').evaluate(el=>el.dispatchEvent(new Event('input',{bubbles:true})));
  await host.getByRole('button',{name:'对比',exact:true}).click();assert(await host.locator('.write-diff').isVisible());
  check('unrelated page input does not invalidate source or comparison');
@@ -144,27 +148,27 @@ try{
  await host.getByRole('button',{name:'结果',exact:true}).click();await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();
  assert.equal(await host.locator('.write-diff').textContent(),'');assert.equal(await host.locator('.write-actions button').count(),0);
  check('view switch detects silent programmatic source changes before showing old results');await close();
- await selectRead();await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');await host.getByRole('button',{name:'对比',exact:true}).click();
+ await selectRead();await done();await chooseRewrite(host,'校对');await done('write');await host.getByRole('button',{name:'对比',exact:true}).click();
  const originalRead=await page.locator('#read').textContent();await page.locator('#read').evaluate(el=>{el.textContent='Updated page text';});
  await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();assert.equal(await host.locator('.write-diff').textContent(),'');
  check('read-only page mutations invalidate visible comparison');await close();await page.locator('#read').evaluate((el,text)=>{el.textContent=text},originalRead);
- await selectInput('#editor',8,34);await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');
+ await selectInput('#editor',8,34);await done();await chooseRewrite(host,'校对');await done('write');
  await page.locator('#editor').evaluate(el=>el.replaceWith(el.cloneNode(true)));
  await host.getByRole('button',{name:'对比',exact:true}).click();await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();
  assert.equal(await host.locator('.write-actions button').count(),0);check('detached source prevents comparison and application');await close();
 
- await selectRead('#rich-selection');await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字'}).click();assert.match((await page.locator('#rich').textContent()).replaceAll('\u00a0',' '),/Hello\. Can you send it to me today\? Thanks\./);assert.equal(await page.locator('#rich b').textContent(),'Hello.');assert.equal(await page.locator('#rich i').textContent(),'Thanks.');check('Gmail-style contenteditable preserves surrounding text and formatting');
+ await selectRead('#rich-selection');await done();await chooseRewrite(host,'校对');await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字'}).click();assert.match((await page.locator('#rich').textContent()).replaceAll('\u00a0',' '),/Hello\. Can you send it to me today\? Thanks\./);assert.equal(await page.locator('#rich b').textContent(),'Hello.');assert.equal(await page.locator('#rich i').textContent(),'Thanks.');check('Gmail-style contenteditable preserves surrounding text and formatting');
  await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');assert.match(await page.locator('#rich').textContent(),/Can you send me it today/);check('native undo restores rich-text replacement');await close();
  // Gmail selects visual line breaks that Range.toString() does not include.
  await page.locator('#rich').evaluate(el=>{el.innerHTML='Hello Alex,<br><br>I has reviewed the report and it look good.<br><br>Reference LINGO-4827';el.focus();const r=document.createRange();r.setStart(el.firstChild,11);r.setEnd(el.childNodes[3],41);const s=getSelection();s.removeAllRanges();s.addRange(r);document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));});
  await host.locator('.launcher').waitFor({state:'visible'});await host.locator('.launcher').click();await done();
  await page.locator('#rich').evaluate(el=>{el.setAttribute('aria-expanded','false');el.style.minHeight='200px';el.innerHTML='Hello Alex,<br><br>I <span aria-invalid="grammar" data-ddnwab-gr="PR_1_0" style="border-style:none">has</span> reviewed the report and it look good.<br><br>Reference LINGO-4827';});
- await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');assert.equal(await host.locator('.write-actions').getByRole('button',{name:'替换选中文字'}).isDisabled(),false);
+ await chooseRewrite(host,'校对');await done('write');assert.equal(await host.locator('.write-actions').getByRole('button',{name:'替换选中文字'}).isDisabled(),false);
  await host.locator('.write-actions').getByRole('button',{name:'替换选中文字'}).click();
  assert.equal(await page.locator('#rich').innerText(),'Hello Alex,\n\nI has reviewed the report and it look good.\n\nReference LINGO-4827');
  check('Gmail line-break boundaries and grammar-only DOM changes retain exact replacement range');await close();
  await selectRead('#rich');await done();await page.locator('#rich').evaluate(el=>{el.firstChild.textContent='Changed greeting';});
- const staleCalls=calls.length;await host.getByRole('button',{name:'校对',exact:true}).click();await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();assert.equal(await host.locator('.write-actions button').count(),0);assert.equal(calls.length,staleCalls);check('real rich-text changes invalidate results and prevent stale requests');await close();
+ const staleCalls=calls.length;await chooseRewrite(host,'校对');await host.locator('.translate-status').filter({hasText:'原文已变化或选区已失效，请重新划选。'}).waitFor();assert.equal(await host.locator('.write-actions button').count(),0);assert.equal(calls.length,staleCalls);check('real rich-text changes invalidate results and prevent stale requests');await close();
 
  next='401';await selectRead();await host.getByText('API Key 无效或已失效，请在设置中更新。').waitFor();await host.locator('.translate-actions').getByRole('button',{name:'重试'}).click();await done();check('401 error and explicit retry recover');await close();
  next='429';await selectRead();await host.getByText('API 额度不足，请检查 服务账户的余额与用量限制。').waitFor();check('quota failure is explained without leaking server payload');await close();
@@ -191,14 +195,14 @@ try{
  const hintHost=hints.locator('#lingo-extension-root');await hintHost.locator('.launcher').click();await hintHost.locator('.translate-actions').getByRole('button',{name:'复制',exact:true}).waitFor();
  assert.equal(await hintHost.locator('.source-text').textContent(),'Can you send me it today?');
  await hints.locator('.jKzJCd').evaluate(el=>el.remove());
- await hintHost.getByRole('button',{name:'校对',exact:true}).click();await hintHost.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();
+ await chooseRewrite(hintHost,'校对');await hintHost.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();
  assert.equal(await hints.locator('#mail-editor').innerText(),'Hello Alex,\n\nCan you send it to me today?\n\nReference LINGO-4827');
  check('Gmail Smart Compose hints are excluded and hint removal does not shift replacement');await hints.close();
 
  // A site may synchronously rewrite the editor in response to the native insertion.
  await page.setViewportSize({width:1320,height:950});await close();
  await page.locator('#rich').evaluate(el=>{el.innerHTML='<b>Hello.</b> <span id="rich-selection">Can you send me it today?</span> <i>Thanks.</i>';el.addEventListener('input',()=>{el.append(document.createTextNode(' Unexpected site edit.'))},{once:true})});
- await selectRead('#rich-selection');await done();await host.getByRole('button',{name:'校对',exact:true}).click();await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();
+ await selectRead('#rich-selection');await done();await chooseRewrite(host,'校对');await done('write');await host.locator('.write-actions').getByRole('button',{name:'替换选中文字',exact:true}).click();
  await host.getByText('网站重新处理了文字，请检查编辑区内容；可按撤销恢复。',{exact:true}).waitFor();check('rich editor post-processing is detected instead of reporting an unconditional successful replacement');await close();
  // Simulate Chrome denying access after a content script was already injected.
  const beforeDenied=calls.length;

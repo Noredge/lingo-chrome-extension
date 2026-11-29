@@ -32,7 +32,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     <div class="body"><details class="source"><summary>选中的原文 <span class="count"></span></summary><div class="source-text" translate="no" dir="auto"></div></details>
     <div class="tool-tabs" role="group" aria-label="工具模式"><button type="button" data-tool="writing" aria-pressed="true">写作工具</button><button type="button" data-tool="lookup" aria-pressed="false">单词与短语</button></div>
     <section class="translation"><div class="section-title"><span class="eyebrow">翻译</span><select aria-label="翻译目标语言" class="language"></select></div><div class="result translate-text" translate="no" dir="auto"></div><div class="result-status translate-status" role="status" aria-live="polite"></div><div class="result-actions translate-actions"></div></section>
-    <section class="writing"><div class="section-title"><span class="eyebrow">改写</span><span class="hint">从原文开始</span></div><div class="presets"></div><div class="user-presets"></div><form class="custom"><input aria-label="自定义修改要求" maxlength="1000" placeholder="试试：更委婉一点…"><button type="button" aria-label="执行自定义改写">↗</button></form><div class="write-output" hidden><div class="write-heading"><div class="write-views" role="group" aria-label="写作结果视图"><button type="button" data-view="result" aria-pressed="true">结果</button><button type="button" data-view="compare" aria-pressed="false" disabled>对比</button></div></div><label class="diff-baseline" hidden>对比基准 <select aria-label="对比基准"><option value="previous">调整前</option><option value="original">最初原文</option></select></label><div class="diff-legend" hidden><span class="diff-delete">删除</span><span class="diff-insert">增加</span></div><div class="result write-diff" translate="no" dir="auto" hidden></div><div class="diff-status" role="status" hidden></div><div class="result write-text" translate="no" dir="auto"></div><div class="result-status write-status" role="status" aria-live="polite"></div><div class="result-actions write-actions"></div></div></section>
+    <section class="writing"><details class="rewrite-options"><summary>改写</summary><div class="writing-controls" id="lingo-writing-controls"><div class="presets"></div><div class="user-presets"></div><form class="custom"><input aria-label="自定义修改要求" maxlength="1000" placeholder="试试：更委婉一点…"><button type="button" aria-label="执行自定义改写">↗</button></form><button type="button" class="manage-presets">管理预设</button></div></details><div class="write-output" hidden><div class="write-heading"><div class="write-views" role="group" aria-label="写作结果视图"><button type="button" data-view="result" aria-pressed="true">结果</button><button type="button" data-view="compare" aria-pressed="false" disabled>对比</button></div></div><label class="diff-baseline" hidden>对比基准 <select aria-label="对比基准"><option value="previous">调整前</option><option value="original">最初原文</option></select></label><div class="diff-legend" hidden><span class="diff-delete">删除</span><span class="diff-insert">增加</span></div><div class="result write-diff" translate="no" dir="auto" hidden></div><div class="diff-status" role="status" hidden></div><div class="result write-text" translate="no" dir="auto"></div><div class="result-status write-status" role="status" aria-live="polite"></div><div class="result-actions write-actions"></div></div></section>
     <section class="lookup" hidden><p class="lookup-hint">了解词性、含义和使用场景。释义跟随界面语言。</p><div class="lookup-content"></div><div class="result-status lookup-status" role="status" aria-live="polite"></div><div class="result-actions lookup-actions"></div></section></div>
     <footer><span class="notice" role="status">仅发送选中文字</span><span class="model" translate="no"></span></footer>`;
   const $ = <T extends Element = HTMLElement>(s: string) => panel.querySelector<T>(s)!;
@@ -91,14 +91,13 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       updateRefineSubmit(r, controls);
     });
   }
-  const writingControls=document.createElement('div');writingControls.className='writing-controls';
-  for(const selector of ['.writing > .section-title','.presets','.user-presets','.custom'])writingControls.append($(selector));
+  const rewriteOptions=$<HTMLDetailsElement>('.rewrite-options');
   const writingSummary=document.createElement('div');writingSummary.className='writing-mode-summary';writingSummary.hidden=true;
   const modeLabel=document.createElement('span');modeLabel.className='writing-mode-label';
   const changeMode=document.createElement('button');changeMode.type='button';changeMode.textContent='更换方式';changeMode.setAttribute('aria-expanded','false');
-  writingControls.id='lingo-writing-controls';changeMode.setAttribute('aria-controls',writingControls.id);
-  writingSummary.append(modeLabel,changeMode);$('.writing').prepend(writingSummary,writingControls);
-  changeMode.addEventListener('click',()=>{const r=results.get(activeWriting);if(r){r.controlsOpen=!r.controlsOpen;render();}});
+  changeMode.setAttribute('aria-controls','lingo-writing-controls');
+  writingSummary.append(modeLabel,changeMode);$('.writing').prepend(writingSummary);
+  changeMode.addEventListener('click',()=>{const r=results.get(activeWriting);if(r){r.controlsOpen=!r.controlsOpen;if(r.controlsOpen)rewriteOptions.open=true;render();}});
   const sourceEditor=document.createElement('textarea');
   if(sourceEditor){
     sourceEditor.className='source-editor';sourceEditor.rows=docked?5:3;sourceEditor.setAttribute('aria-label','编辑原文');sourceEditor.placeholder='在此粘贴或修改原文…';sourceEditor.dir='auto';
@@ -144,9 +143,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   const staleMessage = '原文已变化或选区已失效，请重新划选。';
   type Result = { versions?: ResultVersion[]; versionIndex?: number; pending?: Result; baseVersion?: number; refineDraft?: string; refineOpen?: boolean; controlsOpen?:boolean; lookup?: WordLookup; preset?: RewritePreset; source: string; text: string; state: 'loading' | 'done' | 'error'; error?: string; mode: Mode; instruction: string; language: string; port?: chrome.runtime.Port; timer?: ReturnType<typeof setTimeout> };
   const results = new Map<string, Result>();
-  $('.writing-controls .section-title .hint').remove();
-  const managePresets=document.createElement('button');managePresets.type='button';managePresets.className='manage-presets';managePresets.textContent='管理预设';
-  $('.writing-controls .section-title').append(managePresets);
+  const managePresets=$('.writing-controls > .manage-presets');
   managePresets.addEventListener('click',()=>void chrome.runtime.sendMessage({type:'options',section:'presets'}).then(r=>{if(r?.error)notify(r.error);}).catch(()=>notify('扩展已更新，请刷新网页后使用。')));
   const presetControls = createPresetPicker($('.user-presets'), {
     choices:$('.presets'),
@@ -162,6 +159,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   function applyFeatures(next:Features) {
     if(next.translationEnabled===features.translationEnabled&&next.writingEnabled===features.writingEnabled)return;
     features=next;
+    if(!activeWriting)rewriteOptions.open=features.writingEnabled&&!features.translationEnabled;
     for(const [k,r] of results)if(!features[featureFor(r.mode)]){cancelResult(k);results.delete(k);}
     if(!features.translationEnabled){activeTranslation=activeLookup='';toolView='writing';}
     if(!features.writingEnabled){activeWriting=writingToReveal='';resultFocus=null;$('.write-output').hidden=true;}
@@ -261,6 +259,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   function stopAll() { results.forEach(r => { clearTimeout(r.timer); r.port?.disconnect(); clearTimeout(r.pending?.timer); r.pending?.port?.disconnect(); }); results.clear(); }
   function close() {
     selectionLayout=false;preview.textContent='';
+    rewriteOptions.open=features.writingEnabled&&!features.translationEnabled;
     gesture = null; panel.classList.remove('adjusting'); presetControls.reset();
     generation++; stopAll(); snap?.cleanup?.(); candidate?.cleanup?.(); snap = candidate = null; activeLookup = activeWriting = activeTranslation = ''; writeView = 'result'; render(); panel.hidden = launcher.hidden = true;
     for (const selector of ['.source-text','.translate-text','.write-text','.translate-status','.write-status','.translate-actions','.write-actions']) $(selector).replaceChildren();
@@ -284,6 +283,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   function show(snapshot: Snapshot, targetLanguage=settings.language, initialMode?:'translate'|'proofread') {
     if(!hasTools()||initialMode&&!features[featureFor(initialMode)]){snapshot.cleanup?.();return;}
     resultFocus=null;
+    rewriteOptions.open=initialMode==='proofread'||!features.translationEnabled;
     selectionLayout=true;selectionTask=initialMode==='proofread'?'writing':'translation';preview.textContent=snapshot.text;
     $('.source').hidden=false; presetControls.reset();void presetControls.refresh();
     generation++; stopAll(); snap?.cleanup?.(); if (candidate && candidate !== snapshot) candidate.cleanup?.();
@@ -633,9 +633,9 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     const writeRefining=!!writing?.refineOpen && !conversations.get('write')!.drawer.hidden,translateRefining=!!translating?.refineOpen && !conversations.get('translate')!.drawer.hidden;
     const writeFocused=writeRefining || resultFocus==='write'&&writing?.state==='done';
     $('.translation').hidden=!features.translationEnabled||toolView==='lookup'||writeFocused;$('.writing').hidden=!features.writingEnabled||toolView==='lookup'||translateRefining;
-    writingSummary.hidden=!writeFocused;writingControls.hidden=writeFocused&&!writing?.controlsOpen;
+    writingSummary.hidden=!writeFocused;rewriteOptions.hidden=writeFocused&&!writing?.controlsOpen;
     modeLabel.translate=!activePreset;modeLabel.textContent=activePreset?.name || (selectedMode==='custom'?'自定义改写':MODES[selectedMode]);
-    changeMode.textContent=writing?.controlsOpen?'收起改写方式':'更换方式';changeMode.setAttribute('aria-expanded',String(!writingControls.hidden));
+    changeMode.textContent=writing?.controlsOpen?'收起改写方式':'更换方式';changeMode.setAttribute('aria-expanded',String(!!writing?.controlsOpen));
     presetControls.select(activePreset?.id);
     panel.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.classList.toggle('selected', b.dataset.mode === selectedMode && !!activeWriting); b.setAttribute('aria-pressed', String(b.dataset.mode === selectedMode && !!activeWriting)); });
   }
@@ -652,6 +652,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (b?.dataset.view && current()) { writeView = b.dataset.view === 'compare' ? 'compare' : 'result'; renderComparison(); }
     if (b?.dataset.tool) {
       const next = b.dataset.tool === 'lookup' ? 'lookup' : 'writing';
+      if(next==='writing'&&features.writingEnabled)rewriteOptions.open=true;
       if (toolView !== next) {
         if (next === 'lookup') { cancelResult(activeTranslation); cancelResult(activeWriting); } else cancelResult(activeLookup);
         toolView = next; render(); notifySource();

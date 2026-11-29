@@ -13,7 +13,8 @@ let ctx;
 try{
   await cp(process.env.LINGO_QA_BUILD||'dist',extension,{recursive:true});
   const manifestPath=path.join(extension,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
-  const baseline=manifest.version_name==='1.2.0-dev.2',label=baseline?'dev2':'dev3';
+  const label=manifest.version_name.split('-').at(-1).replace('.','');
+  const baseline=label==='dev2';
   manifest.host_permissions.push(site+'/*');await writeFile(manifestPath,JSON.stringify(manifest));
   if(output)await mkdir(output,{recursive:true});
   ctx=await chromium.launchPersistentContext(path.join(temp,'profile'),{channel:'chromium',headless:true,locale:'zh-CN',
@@ -39,10 +40,11 @@ try{
   const page=await ctx.newPage();await page.goto(site);
   await ctx.grantPermissions(['clipboard-read','clipboard-write'],{origin:site});
   await page.locator('#draft').focus();await page.locator('#lingo-inline-root').waitFor({state:'attached'});
-  await page.locator('#reading').evaluate(el=>{
+  const selectReading=()=>page.locator('#reading').evaluate(el=>{
     document.activeElement.blur();const range=document.createRange();range.selectNodeContents(el);
     getSelection().removeAllRanges();getSelection().addRange(range);document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));
   });
+  await selectReading();
   const panel=page.locator('#lingo-extension-root'),popupUrl=base+'popup.html';
   await panel.locator('.launcher').click();
   const copy=panel.locator('.translate-actions').getByRole('button',{name:'复制',exact:true});
@@ -61,6 +63,22 @@ try{
     assert.equal(await panel.locator('.source-preview').textContent(),sentence);
   }
   if(output){await page.screenshot({path:path.join(output,label+'-narrow.png')});await writeFile(path.join(output,label+'-metrics.json'),JSON.stringify(geometry,null,2));}
+  if(!['dev2','dev3'].includes(label)){
+    const options=panel.locator('.rewrite-options'), summary=options.locator('summary'), custom=options.locator('.custom input');
+    assert.equal(await options.getAttribute('open'),null);
+    assert(await custom.isHidden());
+    assert.equal(await panel.locator('.writing').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+    await summary.press('Enter');
+    await custom.fill('Keep my tone');
+    assert(await options.locator('[data-mode=professional]').isVisible());
+    if(output)await page.screenshot({path:path.join(output,label+'-expanded.png')});
+    await summary.press('Space');
+    assert(await custom.isHidden());
+    await panel.locator('[data-tool=writing]').click();
+    assert.equal(await custom.inputValue(),'Keep my tone');assert(await custom.isVisible());
+    await summary.click();assert.deepEqual(requests,[sentence]);
+    console.log('PASS rewrite choices start collapsed, expand from either entry, retain drafts, and toggle without requests');
+  }
   if(geometry.copyInView){await copy.click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),translation);}
   console.log('PASS narrow window',label,JSON.stringify(geometry));
   if(!baseline){
@@ -94,5 +112,18 @@ try{
     await page.locator('input[type=password]').focus();menu=await openMenu();await menu.waitForTimeout(200);
     assert(await menu.locator('#check-field').isHidden());assert.equal(requests.length,3);
     console.log('PASS menu only checks on click; stale field rejected, focused iframe supported, password excluded');
+  }
+  if(!['dev2','dev3'].includes(label)){
+    await menu.close();await page.bringToFront();
+    await selectReading();await panel.locator('.launcher').click();await copy.waitFor();
+    await panel.locator('.rewrite-options > summary').click();
+    await panel.locator('[data-action=close]').click();
+    await selectReading();await panel.locator('.launcher').click();await copy.waitFor();
+    assert(await panel.locator('.custom input').isHidden());
+    await worker.evaluate(()=>chrome.storage.local.set({writingEnabled:false}));
+    await panel.locator('.writing').waitFor({state:'hidden'});
+    assert.equal(await panel.locator('footer').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+    if(output)await page.screenshot({path:path.join(output,label+'-translation-only.png')});
+    console.log('PASS the next translation starts compact, and translation alone has no rewrite row or divider below the tabs');
   }
 }finally{await ctx?.close();await rm(temp,{recursive:true,force:true});}

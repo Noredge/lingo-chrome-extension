@@ -38,7 +38,7 @@ try{
  await settings.locator('.preset-row').nth(1).getByRole('button',{name:'上移预设',exact:true}).click();await settings.locator('.preset-status').filter({hasText:'顺序已保存'}).waitFor();
  await settings.locator('.preset-row').first().getByRole('button',{name:'编辑',exact:true}).click();await settings.locator('.preset-name').fill('语法校对');await settings.locator('.preset-form button[type=submit]').click();await settings.locator('.preset-form').waitFor({state:'hidden'});
  assert.equal((await message({type:'presetState'})).items[0].name,'语法校对');
- const sidebar=await ctx.newPage();await sidebar.goto(`chrome-extension://${worker.url().split('/')[2]}/sidepanel.html`);await sidebar.locator('.saved-presets button').filter({hasText:'语法校对'}).waitFor();await sidebar.close();
+ const sidebar=await ctx.newPage();await sidebar.goto(`chrome-extension://${worker.url().split('/')[2]}/sidepanel.html`);await sidebar.locator('.rewrite-options > summary').click();await sidebar.locator('.saved-presets button').filter({hasText:'语法校对'}).waitFor();await sidebar.close();
  await settings.locator('.preset-row').first().getByRole('button',{name:'删除预设',exact:true}).click();await settings.getByRole('button',{name:'确认删除',exact:true}).click();await until(async()=>(await message({type:'presetState'})).items.length===1);
  assert.equal(calls.length,0);assert.equal((await message({type:'config'})).hasKey,false);check('settings preset CRUD and ordering share the existing sidebar store and need no Key or API request');
  await settings.locator('.add-preset').click();await settings.locator('.preset-name').fill('未保存的预设');await settings.locator('.preset-instruction').fill('Keep this draft.');

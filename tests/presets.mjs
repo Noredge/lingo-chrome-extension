@@ -31,7 +31,12 @@ try{
  await boot();await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());assert.equal((await message({type:'config'})).onboardingComplete,false);check('direct preset link works before API setup without marking onboarding complete');await message({type:'completeOnboarding'});
  assert.deepEqual((await state()).items,[]);
  const sidebar=await ctx.newPage();sidebar.on('pageerror',e=>errors.push(e.message));await sidebar.goto(`chrome-extension://${worker.url().split('/')[2]}/sidepanel.html`);
- const side=sidebar.locator('#lingo-extension-root');await side.getByRole('button',{name:'管理预设',exact:true}).click();
+ const side=sidebar.locator('#lingo-extension-root');
+ const openSidebarOptions=async()=>{
+  const disclosure=side.locator('.rewrite-options:not([open]) > summary');
+  if(await disclosure.isVisible())await disclosure.click();
+ };
+ await side.locator('.rewrite-options > summary').waitFor();await openSidebarOptions();await side.getByRole('button',{name:'管理预设',exact:true}).click();
 
  const manager=settings.locator('#settings-presets');await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();
  assert.equal(await side.locator('.preset-manager,.preset-form').count(),0);assert.equal(ctx.pages().filter(p=>p.url().includes('/options.html')).length,1);check('Manage presets reuses the settings page and the sidebar contains no manager or editing form');
@@ -45,7 +50,7 @@ try{
  await manager.locator(`[data-preset-id="${polite}"]`).getByRole('button',{name:'编辑',exact:true}).click();
  await manager.locator('.preset-name').fill('<b>邮件委婉</b>');await manager.locator('.preset-instruction').fill('Be polite. Preserve all facts.');
  await manager.getByRole('button',{name:'保存预设',exact:true}).click();await manager.locator('.preset-form').waitFor({state:'hidden'});
- await side.locator(`[data-preset="${polite}"]`).filter({hasText:'<b>邮件委婉</b>'}).waitFor();assert.equal((await state()).items[1].id,polite);assert.equal(await side.locator('.saved-presets b').count(),0);
+ await openSidebarOptions();await side.locator(`[data-preset="${polite}"]`).filter({hasText:'<b>邮件委婉</b>'}).waitFor();assert.equal((await state()).items[1].id,polite);assert.equal(await side.locator('.saved-presets b').count(),0);
  assert.equal(await side.locator(`[data-preset="${polite}"]`).textContent(),'<b>邮件委婉</b>');
  check('edit preserves identity, ordering persists, and names render as literal text');
  await manager.getByRole('button',{name:'新增预设',exact:true}).click();await manager.locator('.preset-name').fill('校对');await manager.locator('.preset-instruction').fill('Duplicate');
@@ -69,9 +74,9 @@ try{
  assert.equal(calls.length,0);check('preset controls localize in three languages without translating user names or sending text');
  await manager.locator('.add-preset').click();await manager.locator('.preset-name').fill('Keep my draft');await manager.locator('.preset-instruction').fill('Unsaved instructions');
  await settings.locator('#tab-general').click();const modelBefore=await settings.locator('#model').inputValue();await settings.locator('#model').fill('unsaved-model');await settings.evaluate(()=>window.presetNavigationSentinel=true);
- await side.getByRole('button',{name:'管理预设',exact:true}).click();await settings.locator('#settings-writing:not([hidden])').waitFor();assert.equal(await settings.evaluate(()=>window.presetNavigationSentinel),true);assert.equal(await manager.locator('.preset-name').inputValue(),'Keep my draft');assert.equal(await settings.locator('#model').inputValue(),'unsaved-model');assert.equal(calls.length,0);assert.equal(ctx.pages().filter(p=>p.url().includes('/options.html')).length,1);
+ await openSidebarOptions();await side.getByRole('button',{name:'管理预设',exact:true}).click();await settings.locator('#settings-writing:not([hidden])').waitFor();assert.equal(await settings.evaluate(()=>window.presetNavigationSentinel),true);assert.equal(await manager.locator('.preset-name').inputValue(),'Keep my draft');assert.equal(await settings.locator('#model').inputValue(),'unsaved-model');assert.equal(calls.length,0);assert.equal(ctx.pages().filter(p=>p.url().includes('/options.html')).length,1);
  await settings.waitForFunction(()=>{const section=document.querySelector('#settings-presets').closest('.card'),rect=section.getBoundingClientRect();return document.activeElement===section && rect.top>=0 && rect.top<innerHeight;},null,{timeout:3000}).catch(async error=>{console.error('Preset navigation layout:',await settings.evaluate(()=>{const section=document.querySelector('#settings-presets').closest('.card');return {rect:section.getBoundingClientRect().toJSON(),active:document.activeElement.outerHTML.slice(0,200),scrollY,innerHeight,hash:location.hash};}));throw error;});
- await manager.locator('.cancel-preset').click();await settings.locator('#tab-general').click();await settings.locator('#model').fill(modelBefore);await side.getByRole('button',{name:'管理预设',exact:true}).click();await settings.locator('#settings-writing:not([hidden])').waitFor();check('repeated navigation preserves unsaved presets and connection fields, focuses the section and makes no API request');
+ await manager.locator('.cancel-preset').click();await settings.locator('#tab-general').click();await settings.locator('#model').fill(modelBefore);await openSidebarOptions();await side.getByRole('button',{name:'管理预设',exact:true}).click();await settings.locator('#settings-writing:not([hidden])').waitFor();check('repeated navigation preserves unsaved presets and connection fields, focuses the section and makes no API request');
 
  const c=await message({type:'config'});await message({type:'save',...c.settings,storageMode:'device',dataConsent:true,key:'fixture-preset-test-only-key'});
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);
@@ -79,6 +84,7 @@ try{
  const open=async()=>{
   await page.locator('#editor').focus();await page.locator('#editor').evaluate(el=>{el.setSelectionRange(8,21);el.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));});
   await host.locator('.launcher').click();await host.locator('.translate-actions').getByRole('button',{name:'复制',exact:true}).waitFor();
+  await host.locator('.rewrite-options > summary').click();
  };
  const close=()=>host.getByRole('button',{name:'关闭',exact:true}).click();
  await open();assert(await host.locator('.source-editor').isHidden());await host.locator('.source summary').click();assert(await host.locator('.source-editor').isVisible());assert.equal(await host.locator('.source-editor').inputValue(),'I has a plan.');
@@ -108,7 +114,7 @@ try{
  const activeCalls=calls.length;await add(manager,'During request','Be concise.');
  assert.equal(calls.length,activeCalls);assert(await host.locator('.write-actions').getByRole('button',{name:'停止',exact:true}).isVisible());
  held=false;release();release=undefined;await done(host);
- await side.locator('.saved-presets').getByRole('button',{name:'During request',exact:true}).waitFor();
+ await openSidebarOptions();await side.locator('.saved-presets').getByRole('button',{name:'During request',exact:true}).waitFor();
  check('managing unrelated presets does not start or interrupt API requests and updates other panels');
  await manager.locator(`[data-preset-id="${grammar}"]`).getByRole('button',{name:'编辑',exact:true}).click();await manager.locator('.preset-instruction').fill('Fix grammar without changing the tone.');
  await manager.getByRole('button',{name:'保存预设',exact:true}).click();await manager.locator('.preset-form').waitFor({state:'hidden'});
@@ -122,7 +128,7 @@ try{
  if(await host.locator('.source-editor').isHidden())await host.locator('.source summary').click();await host.locator('.source-editor').fill('I has a layout preview.');await host.locator(`[data-preset="${polite}"]`).click();await done(host);await host.getByRole('button',{name:'对比',exact:true}).click();
  await close();
  await settings.setViewportSize({width:360,height:800});await manager.getByRole('button',{name:'新增预设',exact:true}).click();await manager.locator('.preset-name').fill('窄窗口');await manager.locator('.preset-instruction').fill('保留原意，缩短句子。');assert.equal(await settings.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await manager.locator('.cancel-preset').click();check('preset management fits a narrow settings page');
- await settings.close();const newSettings=ctx.waitForEvent('page');await side.getByRole('button',{name:'管理预设',exact:true}).click();settings=await newSettings;await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());check('Manage presets opens a new settings tab at the section when none exists');
+ await settings.close();const newSettings=ctx.waitForEvent('page');await openSidebarOptions();await side.getByRole('button',{name:'管理预设',exact:true}).click();settings=await newSettings;await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());check('Manage presets opens a new settings tab at the section when none exists');
  saved=await state();assert(!JSON.stringify(saved).includes('I has a layout preview.'));
  const beforeRestart=calls.length;await ctx.close();ctx=null;await boot();assert.deepEqual(await state(),saved);assert.equal(calls.length,beforeRestart);
  check('saved presets survive browser restart without persisting source text');
