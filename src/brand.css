@@ -1,0 +1,58 @@
+/* Shared by the toolbar, setup sheet, preferences and reading panel. */
+.wordmark,
+.brand :is(h1, strong) {
+  font: italic 700 25px/1.1 var(--lettering);
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand::after {
+  content: '';
+  width: clamp(46px, 19cqi, 83px);
+  height: 26px;
+  background: var(--flourish) center / contain no-repeat;
+  pointer-events: none;
+}
+.wordmark .mark,
+.brand .logo,
+button.launcher {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 28%;
+  background: var(--mark);
+  color: var(--on-accent);
+  box-shadow: 0 2px 3px #263e7815;
+  font: 600 18px/1 var(--serif);
+}
+/* A page can block CSS images. Leave a readable 文 under the seal. */
+.wordmark .mark,
+.brand .logo {
+  position: relative;
+}
+@media (forced-colors: none) {
+  :is(.wordmark .mark, .brand .logo, button.launcher)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--seal) center / cover no-repeat;
+    pointer-events: none;
+  }
+}
+@media (forced-colors: active) {
+  .wordmark .mark,
+  .brand .logo,
+  button.launcher {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+}

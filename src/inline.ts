@@ -1,7 +1,10 @@
+import { icon } from './icons';
+import {createIssueRows} from './inline-rows';
 import {movable} from './movable';
 import {planIncremental,retainIssues,MAX_LOCAL_EDIT,type CheckWindow} from './incremental-check';
 import {localize,resolveLanguage,setLanguage,t} from './i18n';
 import {fieldLayoutKey} from './inline-observation';
+import {placeTrigger,controlUnderTrigger,type TriggerBox} from './inline-trigger';
 import {checkServiceStatus,type CheckServiceStatus} from './inline-status';
 import {MAX_TEXT} from './core';
 import {acceptIssue,type Issue,type Diagnostics} from './diagnostics';
@@ -16,17 +19,20 @@ import {readTriggerVisibility,type TriggerVisibility} from './inline-preferences
 
 export function createInlineChecker() {
   const host=document.createElement('div');host.id='lingo-inline-root';
-  host.style.cssText='all:initial!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;z-index:2147483646!important;pointer-events:none!important';
+  host.style.cssText='all:initial!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;z-index:2147483646!important;pointer-events:none!important;color-scheme:only light!important';
   const root=host.attachShadow({mode:'open'}),style=document.createElement('style');style.textContent=css;root.append(style);localize(root);
   const ui=document.createElement('div');
   // Constant UI only. Source, model output and errors are inserted as text, never markup.
   ui.innerHTML=`<div class="marks" aria-hidden="true"></div><div class="mirror" translate="no" aria-hidden="true"></div><button class="trigger" type="button" hidden aria-expanded="false" aria-controls="inline-popover" title="手动检查当前输入框全文">Lingo · 检查</button>
   <section id="inline-popover" class="popover" role="dialog" aria-label="Lingo 行内检查" hidden>
     <div class="heading"><strong>行内检查</strong><button class="close" type="button" aria-label="收起建议">×</button></div>
-    <div class="overview"><p class="scope">仅发送当前输入框全文；点击检查才发送。</p><label class="options"><input type="checkbox" class="auto-check">在此网站自动检查</label><label class="options"><input type="checkbox" class="include-style">包含表达优化（可选）</label><p class="preference-source"></p><button type="button" class="follow-defaults" hidden>跟随全局设置</button><div class="row"><button type="button" class="run primary">检查全文</button><button type="button" class="cancel" hidden>停止</button></div><div class="legend"><span class="grammar-key">红线：语法与拼写</span><span class="style-key">绿线：表达改进</span></div><div class="list"></div></div>
+    <div class="overview"><div class="list"></div><div class="review-empty" hidden>暂无待处理建议</div><p class="scope">仅发送当前输入框全文；点击检查才发送。</p><label class="options"><input type="checkbox" class="auto-check">在此网站自动检查</label><label class="options"><input type="checkbox" class="include-style">包含表达优化（可选）</label><div class="preference-summary"><p class="preference-source"></p><button type="button" class="follow-defaults" hidden>跟随全局设置</button></div><div class="row"><button type="button" class="run primary">检查全文</button><button type="button" class="cancel" hidden>停止</button></div><div class="legend"><span class="grammar-key">红线：语法与拼写</span><span class="style-key">绿线：表达改进</span></div></div>
     <div class="detail" hidden><div class="heading"><span class="category"></span><button type="button" class="back">所有建议</button></div><div id="inline-reason" class="reason" translate="no" dir="auto"></div><div class="change"><button type="button" class="accept" aria-label="接受修改" aria-describedby="inline-replacement inline-reason"><ins id="inline-replacement" translate="no" dir="auto"></ins><kbd class="enter-key" aria-hidden="true" translate="no">Enter</kbd></button></div><div class="related" translate="no" dir="auto"></div><div class="linked-note"></div><div class="row detail-actions"><button type="button" class="ignore">忽略本次</button><button type="button" class="add-word" hidden>加入个人词典</button></div><div class="dictionary-feedback" role="status" aria-live="polite"></div></div>
     <div class="status" role="status" aria-live="polite"></div><div class="geometry"></div><div class="footer"><button type="button" class="undo" disabled>撤销上次接受</button><button type="button" class="settings">打开设置</button></div>
   </section><div class="announcement" role="status" aria-live="polite"></div>`;root.append(ui);
+  root.addEventListener('click',event=>{
+    if(!event.isTrusted){event.stopImmediatePropagation();event.preventDefault();}
+  },true);
   const shortcutGuard=createShortcutGuard(document);
   ui.querySelector('.accept')!.setAttribute('aria-keyshortcuts','Enter');
   const $=<T extends HTMLElement=HTMLElement>(name:string)=>root.querySelector<T>('.'+name)!;
@@ -39,6 +45,7 @@ export function createInlineChecker() {
   let dictionary=emptyDictionary(),dictionaryReady=false,dictionaryEpoch=0,savingWord=false,dictionaryProblem='',dictionaryFeedback='';
   const visibleIssues=()=>filterDictionaryIssues(issues,source,dictionary.words);
   const category=(issue:Issue)=>issue.kind==='style'?'表达优化 · 可选':issue.kind==='spelling'?'拼写':'语法';
+  let reviewCapacity=0;
   let reviewPlacement:{left:number;top:number;height:number}|null=null;
   let lastLayoutKey='',validateScheduled=false,markWatchPoints:{left:number;top:number}[]=[];
   let serviceStatus:CheckServiceStatus={ready:false,label:'Lingo · 加载中',message:'正在读取检查设置…',action:'打开设置'};
@@ -61,6 +68,24 @@ export function createInlineChecker() {
   const resize=new ResizeObserver(()=>schedule(true));
   const includeStyle=()=>styleEnabled;
   const heading=$('popover').querySelector<HTMLElement>(':scope > .heading')!;
+  const count=document.createElement('span');
+  count.className='issue-count';count.hidden=true;
+  heading.querySelector('strong')!.prepend(icon('nib'));
+  heading.querySelector('strong')!.append(count);
+  $('close').replaceChildren(icon('close'));
+  $('undo').prepend(icon('back'));
+  $('review-empty').prepend(icon('done'));
+  const reviewRows=createIssueRows($('list'),detail,{
+    label:category,
+    review(id){
+      select(id,undefined,false,true);
+      if(active===id){$('accept').focus({preventScroll:true});scrollListTo($('accept'));}
+    },
+    accept(id){
+      if(!listOpen||!open||!current()||composing||savingWord||!visibleIssues().some(item=>item.id===id))return;
+      active=id;accept();
+    }
+  });
   const detailHeading=detail.querySelector<HTMLElement>('.heading')!;
   for(const handle of [heading,detailHeading]){
     handle.tabIndex=0;
@@ -70,6 +95,7 @@ export function createInlineChecker() {
   }
   const cardMove=movable($('popover'),[heading,detailHeading],()=>{cancelHover();hoverOpen=false;});
   const triggerMove=movable($('trigger'),[$('trigger')]);
+  let triggerBox:TriggerBox|null=null;
   function cancelHover(){clearTimeout(hoverTimer);clearTimeout(leaveTimer);hoverTimer=leaveTimer=undefined;hoverCandidate=null;}
   function endHover(){cancelHover();if(hoverOpen)open=false;hoverOpen=false;anchorKey=null;}
   function dismissHover(){if(!hoverOpen){cancelHover();return;}endHover();active=null;render();}
@@ -87,7 +113,7 @@ export function createInlineChecker() {
   function clear(){
     if(autoCheck&&target&&readField(target)?.revision===state?.revision&&(checked||error||localEdit))cache.set(target,{localEdit,source,revision:state!.revision,issues,skipped,checked,notice,error});
     triggerMove.reset();cardMove.reset();
-    stop();pendingPaste=null;localEdit=null;reviewPlacement=null;trustedEdit=false;clearTimeout(editEventTimer);compositionTyped=false;target=null;state=null;source='';issues=[];undo=null;rects=[];open=listOpen=false;active=null;checked=false;resize.disconnect();mutations.disconnect();ancestors.disconnect();styles.disconnect();lastLayoutKey='';markWatchPoints=[];validateScheduled=false;clearInterval(timer);cancelAnimationFrame(frame);frame=0;host.remove();$('popover').insertBefore(detail,$('status'));$('marks').replaceChildren();$('mirror').replaceChildren();$('list').replaceChildren();$('related').replaceChildren();$('linked-note').textContent='';$('reason').textContent='';$('change').querySelector('ins')!.textContent='';
+    stop();pendingPaste=null;localEdit=null;reviewPlacement=null;reviewCapacity=0;trustedEdit=false;clearTimeout(editEventTimer);compositionTyped=false;target=null;state=null;source='';issues=[];undo=null;rects=[];open=listOpen=false;active=null;checked=false;resize.disconnect();mutations.disconnect();ancestors.disconnect();styles.disconnect();lastLayoutKey='';markWatchPoints=[];validateScheduled=false;clearInterval(timer);cancelAnimationFrame(frame);frame=0;host.remove();$('popover').insertBefore(detail,$('status'));$('marks').replaceChildren();$('mirror').replaceChildren();reviewRows.clear();$('related').replaceChildren();$('linked-note').textContent='';$('reason').textContent='';$('change').querySelector('ins')!.textContent='';
   }
   function invalidate(message='原文已变化，请重新检查。', allowLocal=false) {
     pendingPaste=null;
@@ -119,7 +145,9 @@ export function createInlineChecker() {
       if(!target)return;
       // Plain value setters do not emit DOM mutations; keep their cheap check.
       if(!target.isConnected||plainField(target)&&target.value!==source){current();return;}
-      if(fieldLayoutKey(target,state,issues,host,markWatchPoints)!==lastLayoutKey&&current()){watchAncestors();layout();}
+      const shifted=fieldLayoutKey(target,state,issues,host,markWatchPoints)!==lastLayoutKey;
+      const covered=!shifted&&!open&&!triggerMove.moved&&triggerBox&&controlUnderTrigger(triggerBox,host,true);
+      if((shifted||covered)&&current()){watchAncestors();layout();}
     },200);render();queueAuto();
   }
   function watchAncestors(){ancestors.disconnect();for(let el=target?.parentElement;el;el=el.parentElement)ancestors.observe(el,{attributes:true});}
@@ -137,7 +165,6 @@ export function createInlineChecker() {
     const v=visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight,el=$('popover');
     el.style.maxWidth=`${Math.max(0,w-16)}px`;
     el.style.maxHeight=`${Math.max(0,Math.min(reviewPlacement.height,h-16))}px`;
-    el.classList.toggle('context-tight',el.offsetHeight<560);
     el.style.left=`${Math.max(x+8,Math.min(reviewPlacement.left,x+w-el.offsetWidth-8))}px`;
     el.style.top=`${Math.max(y+8,Math.min(reviewPlacement.top,y+h-el.offsetHeight-8))}px`;
   }
@@ -162,13 +189,17 @@ export function createInlineChecker() {
     if(!target)return;
     lastLayoutKey=fieldLayoutKey(target,state,issues,host,markWatchPoints);
     const clip=fieldClip(target);
+    triggerBox=null;
     $('trigger').hidden=!clip||composing||!preferencesReady||!source.trim()||triggerVisibility==='never'||triggerVisibility==='issues'&&!visibleIssues().length;
     $('popover').hidden=!clip||!open||composing;
     if(!clip||composing){$('marks').replaceChildren();rects=[];markWatchPoints=[];return;}
-    if(!$('trigger').hidden){if(triggerMove.moved)triggerMove.fit();else place($('trigger'),clip);}
     // Hide during a site's modal or another extension overlay rather than paint above it.
     const midpoint=document.elementFromPoint((clip.left+clip.right)/2,(clip.top+clip.bottom)/2);
     if(!fieldContains(target,midpoint)&&midpoint!==host){$('trigger').hidden=true;$('popover').hidden=true;$('marks').replaceChildren();rects=[];return;}
+    if(!$('trigger').hidden){
+      if(triggerMove.moved)triggerMove.fit();
+      else triggerBox=placeTrigger($('trigger'),host,clip);
+    }
     const displayed=visibleIssues();markWatchPoints=[];
     if(displayed.length){const ranges=displayed.flatMap(issue=>inlineChanges(issue).map(change=>({...change,id:issue.id,kind:issue.kind})));const measured=measureMarks(target,$('mirror'),ranges,host,state||undefined,false,markWatchPoints);rects=measured.rects;geometryMessage=measured.reliable?'':'此输入框暂用建议列表，避免划线错位。';}
     else {rects=[];geometryMessage='';$('mirror').replaceChildren();}
@@ -205,15 +236,16 @@ export function createInlineChecker() {
         $('popover').style.maxHeight=Math.max(0,(viewport?.height??innerHeight)-16)+'px';
         cardMove.fit();
       }else if(listOpen&&reviewPlacement)placeReview();
-      else {$('popover').classList.remove('context-tight');const at=listOpen?undefined:rects.find(r=>r.key===anchorKey)||rects.find(r=>r.id===active);place($('popover'),at?{left:at.left,right:at.left+at.width,top:at.hitTop,bottom:at.top+4}:$('trigger').hidden?clip:$('trigger').getBoundingClientRect(),!!at);}
+      else {const at=listOpen?undefined:rects.find(r=>r.key===anchorKey)||rects.find(r=>r.id===active);place($('popover'),at?{left:at.left,right:at.left+at.width,top:at.hitTop,bottom:at.top+4}:$('trigger').hidden?clip:$('trigger').getBoundingClientRect(),!!at);}
     }
     lastLayoutKey=fieldLayoutKey(target,state,issues,host,markWatchPoints);
   }
   function render(){
     const focused=root.activeElement as HTMLElement|null,focusedIssue=focused?.dataset.id,listScroll=$('list').scrollTop,popoverScroll=$('popover').scrollTop;
     // The same detail controls serve a compact word card or an expanded row in the list.
-    $('popover').insertBefore(detail,$('status'));
     const displayed=visibleIssues();
+    const issue=displayed.find(i=>i.id===active);
+    if((!listOpen||!issue)&&detail.parentElement!==$('popover'))$('popover').insertBefore(detail,$('status'));
     $('preference-source').textContent=inherited?'当前跟随全局默认设置。':'此网站使用单独设置。';$('follow-defaults').hidden=inherited;
     const loading=!preferencesReady||!dictionaryReady&&!dictionaryProblem;
     const blocked=dictionaryProblem||(!autoReady?serviceStatus.message:'')||(loading?'正在读取检查设置…':'');
@@ -223,17 +255,38 @@ export function createInlineChecker() {
     $<HTMLInputElement>('include-style').checked=styleEnabled;
     $('trigger').textContent=blocked?(dictionaryProblem?'Lingo · 暂不可用':!autoReady?serviceStatus.label:'Lingo · 加载中'):pending?'Lingo · 检查中…':autoTimer?'Lingo · 即将检查':checked?`Lingo · ${displayed.length}`:error?'Lingo · 检查失败':autoCheck?'Lingo · 自动':'Lingo · 检查';
     $('trigger').setAttribute('aria-expanded',String(open));$('trigger').setAttribute('aria-busy',String(pending));$('trigger').title=blocked|| (error?notice:checked?`${displayed.length} 条建议，悬停或点击划线查看。`:autoCheck?'自动检查已开启，无需点击检查全文。':'手动检查当前输入框全文');$('announcement').textContent=open?'':blocked||notice;$('overview').hidden=!!active&&!listOpen;detail.hidden=!active;
-    $('popover').classList.toggle('list-open',listOpen&&checked);$('back').textContent=listOpen?'收起详情':'所有建议';
-    $<HTMLButtonElement>('run').disabled=!autoReady||!preferencesReady||!dictionaryReady||pending||composing||savingPreferences||!source.trim()||source.length>MAX_TEXT;
-    $('run').textContent=checked?'重新检查':'检查全文';$('cancel').hidden=!pending;
+    // Size a review once. Editing, accepting or ignoring a row should not move the next target.
+    if(!open||!listOpen||(!checked&&!displayed.length&&!localEdit))reviewCapacity=0;
+    else if(!reviewCapacity&&displayed.length)reviewCapacity=Math.min(displayed.length,4);
+    const reviewing=reviewCapacity>0;
+    $('popover').classList.toggle('list-open',reviewing);
+    if(reviewing)$('popover').style.setProperty('--review-capacity',String(reviewCapacity));
+    $('review-empty').hidden=!reviewing||!!displayed.length;
+    $('back').textContent=listOpen?'收起详情':'所有建议';
+    const checkButton=$<HTMLButtonElement>('run'),stopButton=$('cancel');
+    const cannotRun=!autoReady||!preferencesReady||!dictionaryReady||pending||composing||savingPreferences||!source.trim()||source.length>MAX_TEXT;
+    // Chromium may blur a disabled button on the next frame. Move focus while
+    // the editor is still active, or the blur handler will cancel a slow check.
+    if(pending)stopButton.hidden=false;
+    if(open&&pending&&focused?.matches('.run, .include-style, .undo'))stopButton.focus({preventScroll:true});
+    else if(open&&cannotRun&&focused===checkButton)$('popover').focus({preventScroll:true});
+    checkButton.disabled=cannotRun;
+    checkButton.textContent=checked?'重新检查':'检查全文';
+    if(!pending){
+      if(open&&focused===stopButton)(cannotRun?$('popover'):checkButton).focus({preventScroll:true});
+      stopButton.hidden=true;
+    }
     $<HTMLInputElement>('include-style').disabled=pending||savingPreferences;
     $<HTMLButtonElement>('undo').disabled=!undo||pending||composing;
-    $('status').textContent=blocked|| (source.length>MAX_TEXT?'输入框内容过长，请缩短到 16,000 个字符以内。':notice);
-    $('status').classList.toggle('error',error||!!dictionaryProblem||!serviceStatus.ready&&serviceStatus.label!=='Lingo · 加载中');$('list').replaceChildren();
-    for(const issue of displayed){const b=document.createElement('button');b.type='button';b.className='issue';b.dataset.kind=issue.kind;b.dataset.id=issue.id;
-      const label=document.createElement('span');label.className='category';label.textContent=category(issue);
-      const text=document.createElement('span');text.translate=false;text.dir='auto';text.textContent=issue.source+' → '+issue.replacement;b.append(label,text);b.setAttribute('aria-expanded',String(listOpen&&active===issue.id));b.addEventListener('click',()=>{select(issue.id,undefined,false,true);if(active===issue.id){$('accept').focus({preventScroll:true});scrollListTo($('accept'));}});$('list').append(b);if(listOpen&&active===issue.id)$('list').append(detail);}
-    const issue=displayed.find(i=>i.id===active);$('popover').classList.toggle('compact',!!issue&&!listOpen);$('related').replaceChildren();$('linked-note').textContent='';
+    const reviewHint=reviewing&&displayed.length&&!skipped&&notice===resultNotice()
+      ?displayed.some(i=>inlineChanges(i).length===1)?'点击建议查看详情，点击对勾直接接受。':'点击建议查看关联修改。'
+      :notice;
+    $('status').textContent=blocked|| (source.length>MAX_TEXT?'输入框内容过长，请缩短到 16,000 个字符以内。':reviewHint);
+    $('status').classList.toggle('error',error||!!dictionaryProblem||!serviceStatus.ready&&serviceStatus.label!=='Lingo · 加载中');
+    count.hidden=!displayed.length;count.textContent=String(displayed.length);
+    $('legend').hidden=reviewing||displayed.length>0||checked;
+    reviewRows.render(displayed,active,listOpen,composing||savingWord);
+    $('popover').classList.toggle('compact',!!issue&&!listOpen);$('related').replaceChildren();$('linked-note').textContent='';
     const word=issue?dictionaryWord(issue,source):null;
     $('add-word').hidden=!word;$<HTMLButtonElement>('add-word').disabled=savingWord||!dictionaryReady;
     $('add-word').title=word?`加入词条：${word}`:'';
@@ -248,13 +301,13 @@ export function createInlineChecker() {
     }else{$('reason').textContent='';$('change').querySelector('ins')!.textContent='';}
     layout();
     $('list').scrollTop=listScroll;$('popover').scrollTop=popoverScroll;
-    const restore=focusedIssue?[...$('list').querySelectorAll<HTMLElement>('.issue')].find(el=>el.dataset.id===focusedIssue):focused;
-    if(restore?.isConnected&&!restore.closest('[hidden]')&&restore!==root.activeElement)restore.focus({preventScroll:true});
+    const restore=focusedIssue?[...$('list').querySelectorAll<HTMLElement>(focused?.classList.contains('accept-row')?'.accept-row':'.issue')].find(el=>el.dataset.id===focusedIssue):focused;
+    if(restore?.isConnected&&!restore.matches(':disabled')&&!restore.closest('[hidden]')&&restore!==root.activeElement)restore.focus({preventScroll:true});
     // A refreshed list may remove its focused row; keep focus in the review rather than losing the editor.
-    if(focused&&open&&!$('overview').hidden&&document.activeElement===document.body)$('list').focus({preventScroll:true});
+    if(focused&&open&&!$('overview').hidden&&document.activeElement===document.body)$('popover').focus({preventScroll:true});
   }
   function scrollListTo(el:HTMLElement){const bounds=$('list').getBoundingClientRect(),at=el.getBoundingClientRect();if(at.top<bounds.top)$('list').scrollTop+=at.top-bounds.top;else if(at.bottom>bounds.bottom)$('list').scrollTop+=at.bottom-bounds.bottom;const panel=$('popover').getBoundingClientRect(),control=el.getBoundingClientRect();if(control.bottom>panel.bottom-14)$('popover').scrollTop+=control.bottom-panel.bottom+14;else if(control.top<panel.top+14)$('popover').scrollTop+=control.top-panel.top-14;}
-  function focusList(index:number){const rows=$('list').querySelectorAll<HTMLElement>('.issue'),next=rows[Math.min(Math.max(index,0),rows.length-1)];(next||$('list')).focus({preventScroll:true});if(next)scrollListTo(next);}
+  function focusList(index:number){const rows=$('list').querySelectorAll<HTMLElement>('.issue'),next=rows[Math.min(Math.max(index,0),rows.length-1)];(next||$('popover')).focus({preventScroll:true});if(next)scrollListTo(next);}
   function collapse(){
     const field=target;if(!current()||!field)return;
     // Return keyboard focus before hiding the controls; site focus handlers may change the target.
@@ -360,7 +413,8 @@ export function createInlineChecker() {
   $('trigger').addEventListener('click',()=>{if(current()){const next=hoverOpen||!open;cardMove.reset();endHover();reviewPlacement=null;open=listOpen=next;active=null;render();}});
   $('run').addEventListener('click',event=>{if(event.isTrusted)run();});$('accept').addEventListener('click',accept);$('undo').addEventListener('click',undoAccept);
   $('close').addEventListener('click',()=>{if(pending&&!automaticRequest){stop();notice='已停止检查。';}collapse();});$('back').addEventListener('click',()=>{const index=visibleIssues().findIndex(i=>i.id===active);select(null);if(open)focusList(index);});
-  $('cancel').addEventListener('click',()=>{stop();notice='已停止检查。';render();});
+  function cancelCheck(){stop();notice='已停止检查。';render();}
+  $('cancel').addEventListener('click',cancelCheck);
   $('ignore').addEventListener('click',()=>{if(current()){const index=visibleIssues().findIndex(i=>i.id===active),keyboard=root.activeElement===$('ignore');endHover();issues=issues.filter(i=>i.id!==active);if(undo)undo.issues=undo.issues.filter(i=>i.id!==active);active=null;notice='已忽略本次，原文未修改。';if(keyboard)target?.focus({preventScroll:true});render();if(listOpen)focusList(index);}});
   async function refreshPreferences(schedule=true){
     const epoch=++preferenceEpoch;
@@ -391,7 +445,11 @@ export function createInlineChecker() {
     dictionary=next;dictionaryReady=true;dictionaryProblem='';
     if(target&&!current())return;
     const removed=!!active&&!visibleIssues().some(issue=>issue.id===active);
-    if(removed){endHover();active=null;open=listOpen;}
+    if(removed){
+      const restoreEditor=!listOpen&&!!root.activeElement;
+      endHover();active=null;open=listOpen;
+      if(restoreEditor)target?.focus({preventScroll:true});
+    }
     if(checked&&!error)notice=resultNotice();
     render();if(removed&&listOpen)focusList(0);
   }
@@ -402,16 +460,20 @@ export function createInlineChecker() {
   }
   $('add-word').addEventListener('click',async event=>{
     if(!event.isTrusted||savingWord||!dictionaryReady||!current())return;
-    const issue=visibleIssues().find(issue=>issue.id===active),word=issue?dictionaryWord(issue,source):null;if(!word)return;
+    const issue=visibleIssues().find(issue=>issue.id===active),word=issue?dictionaryWord(issue,source):null;if(!issue||!word)return;
+    if(root.activeElement===$('add-word'))$('popover').focus({preventScroll:true});
     const field=target,version=generation;savingWord=true;dictionaryFeedback='';render();
     try{const next=await chrome.runtime.sendMessage({type:'dictionaryAction',action:'add',word,revision:dictionary.revision});if(next?.error)throw new Error(next.error);applyDictionary(readDictionary(next));
       if(field===target&&version===generation){notice='已加入个人词典；原文未修改。';error=false;}
     }catch(e){if(field===target&&version===generation)dictionaryFeedback=(e as Error).message;await refreshDictionary();}
-    finally{savingWord=false;render();}
+    finally{
+      savingWord=false;render();
+      if(active===issue.id&&root.activeElement===$('popover')&&dictionaryFeedback)$('add-word').focus({preventScroll:true});
+    }
   });
   $('include-style').addEventListener('change',event=>void savePreferences(event));$('auto-check').addEventListener('change',event=>void savePreferences(event));
   $('follow-defaults').addEventListener('click',event=>void savePreferences(event,true));
-  $('settings').addEventListener('click',()=>void chrome.runtime.sendMessage({type:'options'}).catch(()=>failure('扩展已更新，请刷新网页后使用。')));
+  $('settings').addEventListener('click',()=>void chrome.runtime.sendMessage({type:'options',section:serviceStatus.ready?'writing':'connection'}).catch(()=>failure('扩展已更新，请刷新网页后使用。')));
   const inside=(e:Event)=>e.composedPath().includes(host);
   document.addEventListener('focusin',e=>{if(!inside(e)&&!applying)activate(e.composedPath()[0]);},true);
   document.addEventListener('focusout',()=>setTimeout(()=>{if(target&&document.activeElement!==target&&document.activeElement!==host)clear();},0),true);
@@ -480,6 +542,19 @@ export function createInlineChecker() {
   document.addEventListener('keydown',e=>{
     if(!shortcutGuard.accepts(e)||composing||!plainKey(e))return;
     const origin=e.composedPath()[0],fromField=!!target&&fieldContains(target,origin);
+    if(open&&e.key==='Enter'&&origin instanceof HTMLButtonElement&&origin.matches('.run, .cancel')&&origin.getRootNode()===root){
+      shortcutGuard.consume(e);
+      if(!e.repeat&&!origin.disabled)origin===$('run')?run():cancelCheck();
+      return;
+    }
+    if(listOpen&&open&&origin instanceof HTMLElement&&origin.matches('.issue,.accept-row')&&
+       ['ArrowUp','ArrowDown','Home','End'].includes(e.key)){
+      const displayed=visibleIssues(),index=displayed.findIndex(issue=>issue.id===origin.dataset.id);
+      if(index<0)return;
+      shortcutGuard.consume(e);
+      focusList(e.key==='Home'?0:e.key==='End'?displayed.length-1:index+(e.key==='ArrowDown'?1:-1));
+      return;
+    }
     if(e.key==='Escape'&&open&&(inside(e)||fromField)){shortcutGuard.consume(e);if(!e.repeat){if(listOpen&&active){const index=visibleIssues().findIndex(i=>i.id===active);select(null);focusList(index);}else collapse();}return;}
     if(e.key!=='Enter'||!open||!active||$('popover').hidden||pending||(!fromField&&origin!==$('accept'))||fromField&&!selectionCollapsed(target!))return;
     shortcutGuard.consume(e);if(e.repeat)return;
@@ -503,7 +578,11 @@ export function createInlineChecker() {
   let configuration=config();
   chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
     if(msg.type==='dictionaryChanged')void refreshDictionary();
-    if(msg.type==='refreshConfig')configuration=config();
+    if(msg.type==='refreshConfig')configuration=config(msg.passive!==true);
+    if(msg.type==='siteStatusChanged'&&msg.host===location.hostname)configuration=config(false);
+    if(msg.type==='uiLanguageChanged'){
+      locale=resolveLanguage(msg.uiLanguage);setLanguage(locale);
+    }
     if(msg.type==='featuresChanged'&&msg.writingChanged)configuration=config(false);
     if(msg.type==='inlineConfigChanged'&&(!msg.origin||msg.origin===location.origin))void refreshPreferences(msg.passive!==true);
     const toolbar=msg.type==='toolbarCheck'&&sender.url===chrome.runtime.getURL('popup.html');

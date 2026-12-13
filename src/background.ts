@@ -6,7 +6,8 @@ import {INLINE_DEFAULTS_KEY,INLINE_SITE_PREFIX,readInlineDefaults,readInlineOpti
 import {buildCheckRequest,parseDiagnostics,type CheckTask} from './diagnostics';
 import {prefersSidebar} from './surfaces';
 import { buildRequest, readResponses, apiOrigin, type Task } from './core';
-import {serviceReady,serviceState,publicServiceConfig,serviceAction} from './services';
+import {serviceReady,serviceState,publicServiceConfig,serviceAction,recordConnection,type ServiceProfile} from './services';
+import type {ConnectionOutcome} from './connection';
 const ready=serviceReady;
 async function config(id?:string) {const c=await serviceState(id);setLanguage(c.settings.uiLanguage);return c;}
 const publicConfig=publicServiceConfig;
@@ -14,12 +15,47 @@ function trusted(sender: chrome.runtime.MessageSender) {
   return sender.id === chrome.runtime.id && ['options.html','popup.html','sidepanel.html'].some(page=>sender.url?.split(/[?#]/)[0]===chrome.runtime.getURL(page));
 }
 let stateQueue=Promise.resolve<unknown>(undefined),credentialEpoch=0;
-function mutateState(action:()=>Promise<unknown>,stopRequests=true) {
-  const operation=stateQueue.catch(()=>{}).then(async()=>{await ready;credentialEpoch++;if(stopRequests)running.forEach(c=>c.abort());return action();});stateQueue=operation;return operation;
+function mutateState(action:()=>Promise<unknown>) {
+  const operation=stateQueue.catch(()=>{}).then(async()=>{
+    await ready;
+    return action();
+  });
+  stateQueue=operation;
+  return operation;
+}
+
+const siteRuns=new Map<AbortController,string>();
+async function broadcast(message:object){
+  const tabs=await chrome.tabs.query({});
+  await Promise.all(tabs.filter(t=>t.id).map(t=>chrome.tabs.sendMessage(t.id!,message).catch(()=>{})));
+}
+async function setSitePaused(host:string,paused:boolean,settings:Awaited<ReturnType<typeof config>>['settings']){
+  const blockedHosts=new Set(settings.blockedHosts);
+  if(paused)blockedHosts.add(host);
+  else blockedHosts.delete(host);
+  await chrome.storage.local.set({settings:{...settings,blockedHosts:[...blockedHosts]}});
+  if(paused)for(const [controller,site] of siteRuns)if(site===host)controller.abort();
+  // A frame can have a different hostname from its tab. Filter in the receiving frame.
+  await broadcast({type:'siteStatusChanged',host});
 }
 async function credentialAction(msg:any) {
-  const result=await serviceAction(msg);setLanguage(result.settings.uiLanguage);void refreshMenu();void syncScripts();
-  void chrome.tabs.query({}).then(tabs=>Promise.all(tabs.filter(t=>t.id).map(t=>chrome.tabs.sendMessage(t.id!,{type:'refreshConfig'}).catch(()=>{}))));
+  let changingService=false;
+  const invalidate=()=>{
+    changingService=true;
+    credentialEpoch++;
+    running.forEach(controller=>controller.abort());
+  };
+  if(msg.type!=='save'&&msg.type!=='createProfile')invalidate();
+  const result=await serviceAction(msg,invalidate);
+  setLanguage(result.settings.uiLanguage);
+  void refreshMenu();
+  if(changingService){
+    void syncScripts();
+    void broadcast({type:'refreshConfig',passive:true});
+  }else if(msg.type==='save'){
+    // Name and target-language edits do not affect an inline check.
+    void broadcast({type:'uiLanguageChanged',uiLanguage:result.settings.uiLanguage});
+  }
   return result;
 }
 let registration = Promise.resolve();
@@ -75,6 +111,20 @@ async function openSelection(tabId: number, frameId = 0, fallback = '') {
     return { ok: true };
   } catch (e) { return { ok: false, error: e instanceof Error && /请先|暂停|字符/.test(e.message) ? e.message : '此页面无法使用扩展。请在普通网页中选择文字后重试。' }; }
 }
+// Serialize delivery and cleanup. Removing one selection must never delete a newer one.
+let selectionQueue=Promise.resolve<unknown>(undefined);
+function queueSelection<T>(action:()=>Promise<T>){
+  const next=selectionQueue.catch(()=>{}).then(action);
+  selectionQueue=next;return next;
+}
+async function removeSelection(tabId:number){
+  const items=await chrome.storage.session.get(null);
+  const keys=Object.keys(items).filter(key=>key.startsWith('panel:')&&(items[key] as any)?.tabId===tabId);
+  if(keys.length)await chrome.storage.session.remove(keys);
+}
+function websiteHost(url?:string){
+  try{return url&&/^https?:/.test(url)?new URL(url).hostname:'';}catch{return '';}
+}
 // Invoke sidePanel.open synchronously in the actual menu gesture, including Chrome PDF viewer.
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if(tab?.id===undefined)return;
@@ -86,15 +136,23 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
   if (!['lingo-open','lingo-proofread'].includes(String(info.menuItemId)) || !info.selectionText?.trim()) return;
   const tabId = tab.id, windowId = tab.windowId;
-  const item = {id:crypto.randomUUID(),text:info.selectionText.slice(0,16001),tabId,created:Date.now(),mode:info.menuItemId==='lingo-proofread'?'proofread':'translate'};
-  // Window-specific one-shot inbox; survives service worker suspension, never local disk storage.
-  void chrome.storage.session.set({['panel:'+windowId]:item});
+  const meta={id:crypto.randomUUID(),tabId,created:Date.now()};
+  const hosts=[info.frameUrl,info.pageUrl,tab.url].map(websiteHost).filter(Boolean);
+  const text=info.selectionText.slice(0,16001);
+  void queueSelection(async()=>{
+    await stateQueue.catch(()=>{});
+    const stored=await chrome.storage.local.get(['settings','activeServiceId']);
+    const paused=(stored.settings as {blockedHosts?:string[]})?.blockedHosts||[];
+    // A paused selection never enters the sidebar inbox, even from a nested frame.
+    const item=hosts.some(host=>paused.includes(host))
+      ? {...meta,blocked:true}
+      : {...meta,text,serviceId:stored.activeServiceId,mode:info.menuItemId==='lingo-proofread'?'proofread':'translate'};
+    await chrome.storage.session.set({['panel:'+windowId]:item});
+  }).catch(()=>{});
   void chrome.sidePanel.open({windowId}).catch(() => {});
 });
-chrome.tabs.onRemoved.addListener(tabId => {
-  void chrome.storage.session.get(null).then(items => chrome.storage.session.remove(Object.keys(items).filter(k => k.startsWith('panel:') && (items[k] as any)?.tabId === tabId)));
-});
-chrome.windows.onRemoved.addListener(id => { void chrome.storage.session.remove('panel:'+id); });
+chrome.tabs.onRemoved.addListener(tabId=>{void queueSelection(()=>removeSelection(tabId));});
+chrome.windows.onRemoved.addListener(id=>{void queueSelection(()=>chrome.storage.session.remove('panel:'+id));});
 chrome.commands.onCommand.addListener((command, tab) => {
   if(command!=='open-selection'||tab?.id===undefined)return;
   if(prefersSidebar(tab.url||'')){void chrome.sidePanel.open({windowId:tab.windowId}).catch(()=>{});return;}
@@ -198,14 +256,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       presetQueue=operation;return operation;
     }
     if (msg.type === 'options') {
-      if(msg.section==='presets'){
+      if(msg.section==='presets'||msg.section==='connection'||msg.section==='writing'){
+        const fragment='#'+msg.section;
         const url=chrome.runtime.getURL('options.html');
         const tabs=await chrome.tabs.query({}),existing=tabs.find(t=>t.id&&t.url?.split(/[?#]/)[0]===url);
         if(existing?.id){
-          const response=await chrome.runtime.sendMessage({type:'navigatePresetSettings',tabId:existing.id}).catch(()=>undefined);
-          if(response?.tabId!==existing.id)await chrome.tabs.update(existing.id,{url:url+'#presets'});
+          const response=await chrome.runtime.sendMessage({type:'navigateSettings',section:msg.section,tabId:existing.id}).catch(()=>undefined);
+          if(response?.openSeparate || response?.tabId!==existing.id){
+            await chrome.tabs.create({url:url+fragment});return {ok:true};
+          }
           await chrome.tabs.update(existing.id,{active:true});await chrome.windows.update(existing.windowId,{focused:true});
-        }else await chrome.tabs.create({url:url+'#presets'});
+        }else await chrome.tabs.create({url:url+fragment});
       }else await chrome.runtime.openOptionsPage();
       return { ok: true };
     }
@@ -215,32 +276,40 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if(msg.type === 'serviceConfig')return publicConfig(msg.profileId);
     // Guide navigation changes metadata only; do not abort requests or refresh credentials.
     if(['onboardingProgress','completeOnboarding','restartOnboarding','dismissOnboarding','writingIntroProgress','dismissWritingIntro'].includes(msg.type)){
-      const operation=stateQueue.catch(()=>{}).then(async()=>{await ready;return serviceAction(msg);});stateQueue=operation;return operation;
+      return mutateState(()=>serviceAction(msg));
     }
-    if (['save','unlock','lock','deleteKey','createProfile','deleteProfile','activateProfile','setUiLanguage'].includes(msg.type)) return mutateState(() => credentialAction(msg));
+    if(msg.type==='setUiLanguage')return mutateState(async()=>{
+      const result=await serviceAction(msg);
+      setLanguage(result.settings.uiLanguage);
+      void refreshMenu();
+      await broadcast({type:'uiLanguageChanged',uiLanguage:result.settings.uiLanguage});
+      return result;
+    });
+    if (['save','unlock','lock','deleteKey','createProfile','deleteProfile','activateProfile'].includes(msg.type)) return mutateState(() => credentialAction(msg));
     if (msg.type === 'panelSelection') {
       const windowId = msg.windowId; if (!Number.isInteger(windowId) || sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('sidepanel.html')) throw new Error('未知操作。');
-      const key = 'panel:'+windowId, items = await chrome.storage.session.get(key);
-      const item = items[key] as any; if (!item || Date.now()-item.created > 300000) { await chrome.storage.session.remove(key); return {}; }
-      await chrome.storage.session.remove(key); return item;
+      return queueSelection(async()=>{
+        const key='panel:'+windowId,items=await chrome.storage.session.get(key);
+        const item=items[key] as any;
+        if(!item)return {};
+        await chrome.storage.session.remove(key);
+        if(Date.now()-item.created>300000)return {};
+        return item;
+      });
     }
     if (msg.type === 'syncSites') { await syncScripts(); return { ok: true }; }
     if (msg.type === 'unblock') return mutateState(async () => {
-      const c = await config(); c.settings.blockedHosts = c.settings.blockedHosts.filter(x => x !== msg.host);
-      await chrome.storage.local.set({ settings: c.settings });
-      const tabs = await chrome.tabs.query({});
-      await Promise.all(tabs.filter(tab => tab.id && tab.url && /^https?:/.test(tab.url) && new URL(tab.url).hostname === msg.host).map(tab => chrome.tabs.sendMessage(tab.id!, { type: 'refreshConfig' }).catch(() => {})));
+      const c=await config();
+      if(c.settings.blockedHosts.includes(msg.host))await setSitePaused(msg.host,false,c.settings);
       return { ok: true };
-    }, false);
+    });
     if (msg.type === 'toggleSite') return mutateState(async () => {
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       const tab = tabs[0]; if (!tab?.url || !/^https?:/.test(tab.url)) throw new Error('请打开普通网页。');
       const host = new URL(tab.url).hostname; const c = await config();
-      c.settings.blockedHosts = c.settings.blockedHosts.includes(host) ? c.settings.blockedHosts.filter(x => x !== host) : [...c.settings.blockedHosts, host];
-      await chrome.storage.local.set({ settings: c.settings });
-      if (tab.id) await chrome.tabs.sendMessage(tab.id, { type: 'refreshConfig' }).catch(() => {});
+      await setSitePaused(host,!c.settings.blockedHosts.includes(host),c.settings);
       return publicConfig();
-    }, false);
+    });
     if (msg.type === 'openActive') {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id) throw new Error('找不到当前标签页。');
@@ -269,9 +338,22 @@ chrome.runtime.onConnect.addListener(port => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let idle: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
+    let attempted:ServiceProfile|undefined;
+    let httpStatus=0, epoch=-1;
+    const observe=async(outcome:ConnectionOutcome)=>{
+      const profile=attempted;
+      if(!profile)return;
+      // Serialize with credential changes so a late reply cannot verify a replacement Key.
+      const write=stateQueue.catch(()=>{}).then(async()=>{
+        if(epoch===credentialEpoch)await recordConnection(profile,outcome);
+      });
+      stateQueue=write;
+      await write.catch(()=>{});
+    };
     try {
       await stateQueue.catch(() => {});
-      const epoch = credentialEpoch;
+      epoch = credentialEpoch;
+      if(!trusted(sender))siteRuns.set(controller,new URL(sender.url!).hostname);
       if(msg.profileId && sender.url?.split(/[?#]/)[0]!==chrome.runtime.getURL('options.html'))throw new Error('此操作只能从扩展设置页执行。');
       const connectionTest = msg.profileId && !checking && task?.mode==='translate' && task.text==='A little clearer, a little better.';
       const feature=checking?'writingEnabled':featureFor(task?.mode);
@@ -305,21 +387,27 @@ chrome.runtime.onConnect.addListener(port => {
       running.add(controller);
       const resetIdle = () => { clearTimeout(idle); idle = setTimeout(() => { timedOut = true; controller?.abort(); }, 25000); };
       resetIdle();
-      timeout = setTimeout(() => { timedOut = true; controller?.abort(); }, 120000);
+      timeout = setTimeout(() => { timedOut = true; controller?.abort(); }, connectionTest?30000:120000);
       if (!await chrome.permissions.contains({origins:[apiOrigin(c.settings.baseUrl)]})) throw new Error('API 服务授权已失效，请在设置中重新授权。');
       if (c.credentialBaseUrl !== c.settings.baseUrl) throw new Error('凭据与服务地址不匹配，请重新保存 Key。');
       if(checking&&msg.automatic===true){const prefs=await inlinePreference(sender);if(!prefs.autoCheck||prefs.includeStyle!==task.includeStyle||controller.signal.aborted)throw new Error('检查选项已变化，请重新检查。');}
+      attempted=c.profile;
       const res = await fetch(c.settings.baseUrl + '/responses', {
         redirect:'error', credentials:'omit', referrerPolicy:'no-referrer',
         method: 'POST', headers: { 'Authorization': `Bearer ${c.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(request), signal: controller.signal
       });
       let raw='';
+      httpStatus=res.status;
       await readResponses(res, text => {if(checking)raw+=text;else send({type:'delta', id:task.id, text});}, resetIdle);
+      await observe('verified');
       if(checking)send({type:'checked',id:task.id,...parseDiagnostics(raw,task.text,task.includeStyle)});
       else send({ type: 'done', id: task.id });
     } catch (e) {
+      if(!closed && (!controller.signal.aborted || timedOut) && (httpStatus<200 || httpStatus>=300 || msg.profileId)) {
+        await observe(httpStatus===401?'rejected':'failed');
+      }
       send({ type: 'error', id: task?.id, error: t(timedOut ? '请求超时，请稍后重试。' : controller.signal.aborted ? '已停止生成。' : e instanceof TypeError ? '网络连接失败，请检查网络后重试。' : (e as Error).message || '请求失败，请重试。') });
-    } finally { clearTimeout(timeout); clearTimeout(idle); if (controller) {featureRuns.delete(controller);running.delete(controller);automaticRuns.delete(controller);} }
+    } finally { clearTimeout(timeout); clearTimeout(idle); if (controller) {featureRuns.delete(controller);running.delete(controller);automaticRuns.delete(controller);siteRuns.delete(controller);} }
   });
 });

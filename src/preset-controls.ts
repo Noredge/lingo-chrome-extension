@@ -1,6 +1,6 @@
 import { emptyPresets, MAX_PRESETS, type PresetState, type RewritePreset, type PresetAction } from './presets';
 
-export function createPresetPicker(container:HTMLElement, options:{choices:HTMLElement;run:(preset:RewritePreset)=>void;changed:(items:RewritePreset[])=>void}) {
+export function createPresetPicker(container:HTMLElement, options:{choices:HTMLElement;run:(preset:RewritePreset)=>void;changed:(items:RewritePreset[])=>void}, signal?:AbortSignal) {
   const choices=document.createElement('div');choices.className='saved-presets';options.choices.append(choices);
   const status=document.createElement('div');status.className='preset-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');container.append(status);
   let state=emptyPresets(),selectedId='';
@@ -8,7 +8,7 @@ export function createPresetPicker(container:HTMLElement, options:{choices:HTMLE
   async function refresh(){
     try{
       const next=await chrome.runtime.sendMessage({type:'presetState'});if(next.error)throw new Error(next.error);
-      if(next.revision<state.revision)return;
+      if(signal?.aborted || next.revision<state.revision)return;
       state=next;status.textContent='';status.classList.remove('error');options.changed(state.items);
       choices.replaceChildren(...state.items.map(p=>{
         const b=document.createElement('button');b.type='button';b.translate=false;b.textContent=p.name;b.title=p.instruction;b.dataset.preset=p.id;
@@ -16,7 +16,9 @@ export function createPresetPicker(container:HTMLElement, options:{choices:HTMLE
       }));select(selectedId);
     }catch(e){status.textContent=(e as Error).message;status.classList.add('error');}
   }
-  chrome.runtime.onMessage.addListener(msg=>{if(msg.type==='presetsChanged')void refresh();});
+  const onMessage=(msg:{type:string})=>{if(msg.type==='presetsChanged')void refresh();};
+  chrome.runtime.onMessage.addListener(onMessage);
+  signal?.addEventListener('abort',()=>chrome.runtime.onMessage.removeListener(onMessage),{once:true});
   return {refresh,select,reset:()=>{status.textContent='';}};
 }
 

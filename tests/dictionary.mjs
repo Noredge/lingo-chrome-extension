@@ -47,6 +47,18 @@ try{
  const selection=await page.locator('#a').evaluate(e=>({start:e.selectionStart,end:e.selectionEnd}));await host.locator('.add-word').evaluate(e=>e.click());await pause(100);assert(!(await state()).words.includes('Noredge'));
  await host.locator('.add-word').click();await until(async()=>(await state()).words.includes('Noredge'));await marks(host,1);await marks(otherHost,1);assert.equal(await page.locator('#a').inputValue(),source);assert.deepEqual(await page.locator('#a').evaluate(e=>({start:e.selectionStart,end:e.selectionEnd})),selection);assert.equal(calls.length,2);check('a real Add to dictionary click hides repeated spelling marks across websites without changing text, selection or making a request');
  await select(host,'has','grammar');assert(!await host.locator('.add-word').isVisible());await host.locator('.accept').click();assert.equal(await page.locator('#a').inputValue(),source.replace('has','have'));await open(host);await host.locator('.undo').click();await marks(host,1);assert.equal(await page.locator('#a').inputValue(),source);check('grammar retains its correction action; acceptance and undo never resurrect dictionary spelling marks');
+ await mutate('delete','Noredge');await marks(host,3);await marks(otherHost,3);
+ await page.bringToFront();
+ await host.locator('.close').click();
+ const spellingMark=await host.locator('.mark').first().boundingBox();
+ await page.mouse.click(spellingMark.x+spellingMark.width/2,spellingMark.y-6);
+ await host.locator('.popover.compact .add-word').waitFor({timeout:2000});
+ await host.locator('.add-word').press('Enter');
+ await marks(host,1);await marks(otherHost,1);
+ await page.locator('#a:focus').waitFor({timeout:2000});
+ assert.equal(await page.locator('#a').inputValue(),source);
+ assert.equal(calls.length,2);
+ check('keyboard Add to dictionary returns to the original field from the compact card without losing other marks');
  await mutate('delete','Noredge');await marks(host,3);await marks(otherHost,3);await select(host,'Noredge','spelling');await host.locator('.ignore').click();await marks(host,2);
  await mutate('add','Noredge');await marks(host,1);await mutate('delete','Noredge');await marks(host,2);assert.equal(calls.length,2);check('dictionary updates re-filter current diagnostics locally and do not undo Ignore once');
  // A new dictionary entry during an API request filters the response when it arrives.

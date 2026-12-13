@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="only light" />
+    <title>Lingo</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        color: #163b88;
+        background:
+          radial-gradient(ellipse at 64% 58%, #fffefa 0%, #fffefa00 51%),
+          radial-gradient(ellipse at 94% 95%, #ffdda3, transparent 53%),
+          radial-gradient(ellipse at 15% 15%, #a7c6ff, transparent 75%), #e7efff;
+      }
+      main {
+        width: 92%;
+        height: 82%;
+        background: linear-gradient(169deg, #fffaf0, #fff 52%, #fff8ed);
+        box-shadow:
+          0 1.8vw 4.5vw -1.5vw #1a37586b,
+          0 0.4vw 1.3vw -0.4vw #193d5b33;
+        border-radius: 1.9vw;
+        transform: rotate(-3deg);
+        position: relative;
+      }
+      main::before,
+      main::after {
+        content: '';
+        position: absolute;
+        inset-inline: 3%;
+        height: 0.85vw;
+        background: repeating-linear-gradient(
+          -55deg,
+          #608bcf 0 2.1vw,
+          transparent 2.1vw 3.7vw,
+          #ef8f72 3.7vw 5.8vw,
+          transparent 5.8vw 7.4vw
+        );
+        opacity: 0.79;
+      }
+      main::after {
+        bottom: 0;
+      }
+      header {
+        position: absolute;
+        left: 9vw;
+        top: 35%;
+        display: flex;
+        align-items: center;
+        gap: 1.55vw;
+        letter-spacing: -0.049em;
+        font:
+          italic 700 11.4vw/1 Baskerville,
+          Georgia,
+          serif;
+      }
+      .seal {
+        width: 9.9vw;
+        height: 9.9vw;
+      }
+      .line {
+        position: absolute;
+        width: 27vw;
+        height: 1.85vw;
+        left: 20.6vw;
+        top: 67%;
+        transform: rotate(-1deg);
+      }
+      .ink {
+        position: absolute;
+        width: 48vw;
+        right: 2.5vw;
+        bottom: 12%;
+      }
+      .postmark {
+        position: absolute;
+        width: 12vw;
+        right: 5.8vw;
+        top: 11%;
+        opacity: 0.7;
+        transform: rotate(7deg);
+      }
+      p {
+        display: none;
+      }
+      @media (aspect-ratio: 2/1) {
+        header {
+          top: 32%;
+          left: 9%;
+          font-size: 11vw;
+        }
+        .ink {
+          width: 50vw;
+          right: 2%;
+          bottom: 15%;
+        }
+        .line {
+          width: 26vw;
+          top: 57%;
+        }
+        .postmark {
+          top: 11%;
+          right: 6.7vw;
+        }
+        p {
+          display: block;
+          position: absolute;
+          left: 10vw;
+          top: 64%;
+          margin: 0;
+          font:
+            500 3.6vw/1.2 Georgia,
+            serif;
+          color: #2b426e;
+          letter-spacing: 0.015em;
+        }
+      }
+      @media (max-aspect-ratio: 19/10) {
+        main {
+          height: 85%;
+          border-radius: 3vw;
+        }
+        header {
+          top: 17%;
+          left: 10vw;
+          font-size: 15vw;
+          gap: 2.7vw;
+        }
+        .seal {
+          width: 13.2vw;
+          height: 13.2vw;
+        }
+        .postmark {
+          top: 14%;
+          right: 8%;
+          width: 18vw;
+        }
+        .line {
+          top: 45%;
+          left: 26vw;
+          width: 29vw;
+          height: 2vw;
+        }
+        .ink {
+          width: 61vw;
+          right: 1vw;
+          bottom: 4%;
+        }
+        main::before,
+        main::after {
+          height: 1.1vw;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main></main>
+    <img class="postmark" src="../../src/postmark.svg" alt="" />
+    <header><img class="seal" src="../../src/seal.svg" alt="" />Lingo</header>
+    <p>Translate &amp; Write</p>
+    <img class="line" src="../../src/ink-stroke.svg" alt="" />
+    <img class="ink" src="../../public/stationery.webp" alt="" />
+  </body>
+</html>

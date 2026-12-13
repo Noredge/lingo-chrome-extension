@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRequest, validateTask } from '../src/core.ts';
-import { validateLookupText, parseLookup } from '../src/lookup.ts';
+import { validateLookupText, parseLookup, preferTranslationForSelection } from '../src/lookup.ts';
+test('automatic selection routing keeps terms and recognizes sentences across scripts', () => {
+  for (const term of ['look forward to', 'Washington, D.C.', 'handoff\n', '画龙点睛', '123'])
+    assert.equal(preferTranslationForSelection(term), false, term);
+  for (const sentence of ['Can we move the meeting to Friday?', '请在今天下午下班之前把修订稿发给设计团队。', 'first line\nsecond line', 'word '.repeat(13)])
+    assert.equal(preferTranslationForSelection(sentence), true, sentence);
+});
 const sense = {partOfSpeech:'动词',meaning:'推动；促进',usage:'用于描述支持进展的正式或日常场景。',collocations:['foster growth'],examples:[{text:'We foster trust.',translation:'我们培养信任。'}]};
 const response = {kind:'word',senses:[sense],note:''};
 test('lookup accepts multilingual words, idioms and phrasal verbs; bounds source before API', () => {

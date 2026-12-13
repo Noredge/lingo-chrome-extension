@@ -1,12 +1,13 @@
 {
   "name": "lingo-chrome-extension",
-  "version": "1.2.0-dev.4",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:experience": "node tests/experience.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:security": "node tests/security.mjs",
     "store:assets": "node scripts/store-assets.mjs",
@@ -36,6 +37,7 @@
     "test:check-latency": "node tests/check-latency.mjs",
     "test:inline-observation": "node tests/inline-observation.mjs",
     "test:editor-boundaries": "node tests/editor-boundaries.mjs",
+    "test:upgrade": "node tests/upgrade.mjs",
     "test:release-smoke": "node tests/release-smoke.mjs",
     "test:ui-trust": "node tests/ui-trust.mjs",
     "test:trigger-visibility": "node tests/trigger-visibility.mjs",

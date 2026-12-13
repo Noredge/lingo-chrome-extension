@@ -1,4 +1,16 @@
 {
+  "正在读取设置…": [
+    "正在讀取設定…",
+    "Loading settings…"
+  ],
+  "暂时无法读取设置。请重新载入此页。如果问题持续，请在 Chrome 扩展管理页重新加载 Lingo。": [
+    "暫時無法讀取設定。請重新載入此頁。如果問題持續，請在 Chrome 擴充功能管理頁面重新載入 Lingo。",
+    "Couldn’t read your settings. Reload this page. If the problem continues, reload Lingo from Chrome’s Extensions page."
+  ],
+  "重新载入设置": [
+    "重新載入設定",
+    "Reload settings"
+  ],
   "检查当前输入框": [
     "檢查目前的輸入框",
     "Check current field"
@@ -1179,10 +1191,6 @@
     "讀取中…",
     "Loading…"
   ],
-  "正在读取设置…": [
-    "正在讀取設定…",
-    "Loading settings…"
-  ],
   "选中 → 翻译 → 修改 → 复制 / 替换": [
     "選中 → 翻譯 → 修改 → 複製 / 替換",
     "Select → Translate → Edit → Copy / Replace"
@@ -1428,8 +1436,8 @@
     "Device credentials could not be read. Enter the Key again or delete this profile."
   ],
   "点击翻译，更新结果。": [
-    "點選翻譯，更新結果。",
-    "Click Translate to update the result."
+    "點擊翻譯，更新結果。",
+    "Select Translate to update the result."
   ],
   "编辑原文": [
     "編輯原文",
@@ -2689,11 +2697,11 @@
   ],
   "更换方式": [
     "更換方式",
-    "Change rewrite"
+    "Modes"
   ],
   "收起改写方式": [
     "收起改寫方式",
-    "Hide rewrite options"
+    "Hide modes"
   ],
   "自定义改写": [
     "自訂改寫",
@@ -2786,5 +2794,213 @@
   "有文字时显示": [
     "有文字時顯示",
     "Show with text"
+  ],
+  "先试改一句": [
+    "先試改一句",
+    "Try a sample edit"
+  ],
+  "连接我的服务": [
+    "連接我的服務",
+    "Connect my service"
+  ],
+  "用本地例句试试校对，也可以直接连接自己的服务。": [
+    "用本機例句試試校對，也可以直接連接自己的服務。",
+    "Try proofreading a local example, or connect your service."
+  ],
+  "连接服务，选择适合你的检查方式。": [
+    "連接服務，選擇適合你的檢查方式。",
+    "Connect your service and choose how to check your writing."
+  ],
+  "服务地址与模型": [
+    "服務位址與模型",
+    "Service address and model"
+  ],
+  "完成引导": [
+    "完成引導",
+    "Finish setup"
+  ],
+  "采用校对结果": [
+    "採用校對結果",
+    "Apply proofreading result"
+  ],
+  "查看译文": [
+    "查看譯文",
+    "Show translation"
+  ],
+  "收起译文": [
+    "收起譯文",
+    "Hide translation"
+  ],
+  "待连接": [
+    "待連接",
+    "Not connected"
+  ],
+  "填写 API Key": [
+    "填寫 API Key",
+    "Enter API key"
+  ],
+  "更新 API Key": [
+    "更新 API Key",
+    "Update API key"
+  ],
+  "凭据无法读取": [
+    "無法讀取憑證",
+    "Key unavailable"
+  ],
+  "待确认数据处理": [
+    "待確認資料處理",
+    "Consent required"
+  ],
+  "确认数据处理": [
+    "確認資料處理",
+    "Review consent"
+  ],
+  "需要服务授权": [
+    "需要服務授權",
+    "Service permission required"
+  ],
+  "重新授权": [
+    "重新授權",
+    "Grant access"
+  ],
+  "待验证": [
+    "待驗證",
+    "Not yet verified"
+  ],
+  "已连接": [
+    "已連接",
+    "Connected"
+  ],
+  "查看连接设置": [
+    "查看連線設定",
+    "Connection settings"
+  ],
+  "验证失败": [
+    "驗證失敗",
+    "Verification failed"
+  ],
+  "重新测试": [
+    "重新測試",
+    "Test again"
+  ],
+  "要在网页上划词，还需授权该网站。": [
+    "若要在網頁上選取文字，請先授權該網站。",
+    "To use text selection on a webpage, allow access to that site."
+  ],
+  "此 Key 未通过验证，请更新后再测试。": [
+    "此 Key 未通過驗證，請更新後再測試。",
+    "This key was rejected. Update it and test again."
+  ],
+  "设置导航": [
+    "設定導覽",
+    "Settings navigation"
+  ],
+  "跳转到设置项": [
+    "跳至設定項目",
+    "Jump to a setting"
+  ],
+  "自动保存": [
+    "自動儲存",
+    "Saved automatically"
+  ],
+  "放弃更改": [
+    "放棄變更",
+    "Discard changes"
+  ],
+  "返回当前配置": [
+    "返回目前設定",
+    "Back to active profile"
+  ],
+  "正在查看其他配置": [
+    "正在檢視其他設定",
+    "Viewing another profile"
+  ],
+  "可以只添加常用网站。跳过授权后，仍可从工具栏打开面板。": [
+    "可以只加入常用網站。略過授權後，仍可從工具列開啟面板。",
+    "Add only the sites you use, or skip this step and open the panel from the toolbar."
+  ],
+  "可以随时跳过，已有设置会保留。": [
+    "可以隨時略過，已有設定會保留。",
+    "Skip anytime. Your settings are preserved."
+  ],
+  "写作结果可切换「结果 / 对比」，确认后再替换原文。你也可以从设置中再次查看本介绍。": [
+    "寫作結果可切換「結果 / 比對」，確認後再取代原文。你也可以從設定中再次查看本介紹。",
+    "Compare changes before replacing the original. You can revisit this guide in Settings."
+  ],
+  "请填写 API Key。": [
+    "請填入 API Key。",
+    "Enter an API Key."
+  ],
+  "此站点已暂停": [
+    "此網站已暫停",
+    "Paused on this site"
+  ],
+  "设置": [
+    "設定",
+    "Settings"
+  ],
+  "校对原文": [
+    "校對原文",
+    "Proofread text"
+  ],
+  "服务已更改。原文已保留，请确认后再发送。": [
+    "服務已變更。原文已保留，請確認後再傳送。",
+    "Service changed. Your text is still here. Review the destination before sending."
+  ],
+  "直接接受": [
+    "直接接受",
+    "Accept directly"
+  ],
+  "服务已更改，请重新选择文字后再试。": [
+    "服務已變更，請重新選取文字後再試。",
+    "Service changed. Select your text again to continue."
+  ],
+  "选择配置": [
+    "選擇設定檔",
+    "Choose a profile"
+  ],
+  "新增配置": [
+    "新增設定檔",
+    "Add profile"
+  ],
+  "尚未保存": [
+    "尚未儲存",
+    "Unsaved"
+  ],
+  "允许向此服务发送选中文字和需要检查的草稿": [
+    "允許向此服務傳送選取文字和需要檢查的草稿",
+    "Allow this service to process selected text and drafts for checking"
+  ],
+  "暂无待处理建议": [
+    "暫無待處理建議",
+    "No suggestions left to review"
+  ],
+  "点击建议查看详情，点击对勾直接接受。": [
+    "點擊建議查看詳情，點擊勾號直接接受。",
+    "Select a suggestion for details, or use the check mark to accept it."
+  ],
+  "点击建议查看关联修改。": [
+    "點擊建議查看關聯修改。",
+    "Select a suggestion to review the linked changes."
+  ],
+  "校对示例": [
+    "校對範例",
+    "Proofreading"
+  ],
+  "翻译示例": [
+    "翻譯範例",
+    "Translation"
+  ],
+  "改写示例": [
+    "改寫範例",
+    "Rewrite"
+  ],
+  "换一句": [
+    "換一句",
+    "Next example"
+  ],
+  "我想你了。": [
+    "我想你了。",
+    "I miss you."
   ]
 }

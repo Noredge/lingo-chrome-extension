@@ -1,89 +1,226 @@
-import {findToolbarTarget,checkToolbarTarget} from './toolbar-check';
-import {FEATURE_KEYS,FEATURES_OFF} from './features';
-import './ui.css';
-import {prefersSidebar} from './surfaces';
-import {localize, setLanguage} from './i18n';
-localize(document);
+import { findToolbarTarget, checkToolbarTarget } from './toolbar-check';
+import { FEATURE_KEYS, FEATURES_OFF } from './features';
+import './popup.css';
+import { connectionKey, connectionStates, type ConnectionState } from './connection';
+import { prefersSidebar } from './surfaces';
+import { localize, setLanguage } from './i18n';
+import { icon } from './icons';
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-let tab: chrome.tabs.Tab | undefined, origin = '';
-let toolsEnabled=false;
-let panelWindowId:number|undefined;
-void chrome.windows.getCurrent().then(w=>{panelWindowId=w.id;$<HTMLButtonElement>('open-panel').disabled=!toolsEnabled||panelWindowId===undefined;}).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
-$('open-panel').addEventListener('click',()=>{
-  if(!toolsEnabled||panelWindowId===undefined)return;
-  // Call directly in the click gesture; no site injection or clipboard read is needed.
-  void chrome.sidePanel.open({windowId:panelWindowId}).then(()=>window.close()).catch(()=>status('无法打开面板，请重新打开插件菜单。',true));
-});
-function status(text: string, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
-let checkTarget:Awaited<ReturnType<typeof findToolbarTarget>>;
-let blockedHosts:string[]=[],refreshId=0;
-const checkButton=$<HTMLButtonElement>('check-field');
-checkButton.addEventListener('click',async()=>{
-  if(!checkTarget||checkButton.disabled)return;
-  checkButton.disabled=true;
-  try{if(await checkToolbarTarget(checkTarget,blockedHosts)){window.close();return;}}catch{}
-  await refresh();status('输入框已变化，请重新点入要检查的文字。',true);
-});
-async function refresh() {
-  const id=++refreshId;
-  checkTarget=undefined;checkButton.hidden=true;checkButton.disabled=true;
-  [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const c = await chrome.runtime.sendMessage({ type: 'config' }); setLanguage(c.settings.uiLanguage);
-  const {translationEnabled,writingEnabled}=c.features;
-  toolsEnabled=translationEnabled||writingEnabled;
-  $<HTMLButtonElement>('open-panel').disabled=!toolsEnabled||panelWindowId===undefined;
-  $<HTMLButtonElement>('open').disabled=!toolsEnabled;
-  $('open').firstChild!.textContent=translationEnabled?'翻译当前选区':'改写当前选区';
-  $('open-panel').firstChild!.textContent=translationEnabled&&writingEnabled?'打开翻译与写作面板':translationEnabled?'打开翻译面板':'打开写作面板';
-  status('');
-  $('key-state').textContent = !c.dataConsent ? '请在设置中确认数据处理说明' : c.hasKey ? `Key 已就绪 · ${c.settings.model}` : c.hasVault ? 'Key 已锁定，请打开设置解锁' : '首次使用：请在设置中填写 API Key';
-  $('writing-intro-notice').hidden=!writingEnabled||!c.onboardingComplete||c.writingIntroSeen;
-  const sidebarOnly=prefersSidebar(tab?.url||'');
-  $('open').hidden=sidebarOnly;
-  $('open-panel').classList.toggle('primary',sidebarOnly);
-  document.querySelector<HTMLElement>('.actions')!.hidden=sidebarOnly;
-  if(sidebarOnly&&translationEnabled)status('此页面使用侧边栏；粘贴原文，或选中文字后右键翻译。');
-  const supported = !!tab?.url && /^https?:/.test(tab.url);
-  if (supported) {
-    const u = new URL(tab!.url!); origin = `${u.protocol}//${u.hostname}/*`; $('host').textContent = u.hostname;
-    $('toggle').textContent = c.settings.blockedHosts.includes(u.hostname) ? '恢复此站点' : '暂停此站点';
-    const has = await chrome.permissions.contains({ origins: [origin] });
-    $('enable').textContent = has ? '已授权划词入口' : '在此网站启用划词'; $<HTMLButtonElement>('enable').disabled = has;
-  } else {
-    $('host').textContent = '此页面不支持划词';
-    for (const id of ['open','enable','toggle']) $<HTMLButtonElement>(id).disabled = true;
-    if(toolsEnabled)status('可打开面板，粘贴原文。');
-  }
-  if(!toolsEnabled)status(FEATURES_OFF);
-  blockedHosts=c.settings.blockedHosts;
-  if(writingEnabled&&!sidebarOnly&&tab?.id&&tab.url&&!blockedHosts.includes(new URL(tab.url).hostname)){
-    const target=await findToolbarTarget(tab.id,blockedHosts).catch(()=>undefined);
-    if(id!==refreshId)return;
-    checkTarget=target;checkButton.hidden=!target;checkButton.disabled=!target;
-  }
-  $('open').classList.toggle('primary',!checkTarget);
+const button = (id: string) => $<HTMLButtonElement>(id);
+const checkButton = button('check-field'),
+  open = button('open'),
+  panel = button('open-panel');
+const site = document.querySelector<HTMLElement>('.site-info')!;
+const main = document.querySelector('main')!;
+for (const [control, glyph] of [
+  ['settings', 'controls'],
+  ['check-field', 'check'],
+  ['open-panel', 'panel'],
+] as const) {
+  $(control).prepend(icon(glyph));
 }
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&FEATURE_KEYS.some(key=>key in changes))void refresh();});
-void refresh().catch(() => status('无法读取当前页，请重新打开扩展。', true));
-$('settings').addEventListener('click', () => { void chrome.runtime.openOptionsPage(); });
-$('open').addEventListener('click', async () => {
-  const r = await chrome.runtime.sendMessage({ type: 'openActive' });
-  if (r.ok) window.close(); else status(r.error || '请先选中文字。', true);
+localize(document);
+let tab: chrome.tabs.Tab | undefined,
+  origin = '';
+let winId: number | undefined;
+let checkTarget: Awaited<ReturnType<typeof findToolbarTarget>>;
+let blockedHosts: string[] = [],
+  refreshId = 0,
+  connectionRead = 0,
+  connectionProfile = '';
+function status(text: string, error = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', error);
+}
+function paintConnection(c: { profileId: string; profileName: string; connectionState: ConnectionState }) {
+  connectionProfile = c.profileId;
+  const state = connectionStates[c.connectionState];
+  $('key-state').textContent = state.label;
+  $('key-state').parentElement!.dataset.state = c.connectionState;
+  $('profile-name').textContent = c.profileName;
+  $('profile-name').title = c.profileName;
+  const action = $('connection-action');
+  action.textContent = state.action;
+  action.hidden = c.connectionState === 'verified';
+}
+async function refreshConnection() {
+  const request = ++connectionRead;
+  try {
+    const c = await chrome.runtime.sendMessage({ type: 'config' });
+    if (request === connectionRead && c.connectionState) paintConnection(c);
+  } catch {
+    status('无法读取当前页，请重新打开扩展。', true);
+  }
+}
+async function settings(hash = '') {
+  try {
+    if (hash === 'connection') {
+      const result = await chrome.runtime.sendMessage({ type: 'options', section: hash });
+      if (result?.error) throw new Error(result.error);
+    } else if (hash) await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#' + hash) });
+    else await chrome.runtime.openOptionsPage();
+    window.close();
+  } catch {
+    status('无法读取当前页，请重新打开扩展。', true);
+  }
+}
+$('settings').addEventListener('click', () => void settings());
+$('connection-action').addEventListener('click', () => void settings('connection'));
+$('open-writing-intro').addEventListener('click', () => void settings('writing-guide'));
+$('skip-writing-intro').addEventListener('click', async () => {
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'dismissWritingIntro' });
+    if (result.error) throw new Error(result.error);
+    $('writing-intro-notice').hidden = true;
+  } catch (e) {
+    status((e as Error).message, true);
+  }
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && FEATURE_KEYS.some((key) => key in changes)) void refresh();
+  else if (
+    (area === 'local' &&
+      (changes[connectionKey(connectionProfile)] || changes.activeServiceId || changes.serviceProfiles)) ||
+    (area === 'session' && changes.serviceSessions)
+  )
+    void refreshConnection();
+});
+chrome.permissions.onAdded.addListener(() => void refreshConnection());
+chrome.permissions.onRemoved.addListener(() => void refreshConnection());
+
+async function refresh() {
+  const id = ++refreshId,
+    connectionRequest = ++connectionRead;
+  try {
+    const [[current], c, win, commands] = await Promise.all([
+      chrome.tabs.query({ active: true, currentWindow: true }),
+      chrome.runtime.sendMessage({ type: 'config' }),
+      chrome.windows.getCurrent(),
+      chrome.commands.getAll().catch(() => []),
+    ]);
+    if (id !== refreshId) return;
+    setLanguage(c.settings.uiLanguage);
+    const { translationEnabled, writingEnabled } = c.features;
+    const tools = translationEnabled || writingEnabled;
+    const sidebarOnly = prefersSidebar(current?.url || '');
+    const url = !sidebarOnly && current?.url ? new URL(current.url) : undefined;
+    const blocked = url && c.settings.blockedHosts.includes(url.hostname);
+    const pattern = url ? `${url.protocol}//${url.hostname}/*` : '';
+    const [has, target] = await Promise.all([
+      !!pattern && chrome.permissions.contains({ origins: [pattern] }),
+      writingEnabled && url && current?.id && !blocked
+        ? findToolbarTarget(current.id, c.settings.blockedHosts).catch(() => undefined)
+        : undefined,
+    ]);
+    if (id !== refreshId) return;
+    tab = current;
+    winId = win.id;
+    origin = pattern;
+    blockedHosts = c.settings.blockedHosts;
+    checkTarget = target;
+    checkButton.hidden = checkButton.disabled = !target;
+    open.disabled = open.hidden = !tools || !url || !!blocked;
+    open.classList.toggle('primary', !target);
+    $('open-label').textContent = translationEnabled ? '翻译当前选区' : '改写当前选区';
+    open.querySelector('svg')?.remove();
+    open.prepend(icon(translationEnabled ? 'language' : 'edit'));
+    const shortcut = commands.find((command) => command.name === 'open-selection')?.shortcut;
+    $('shortcut').hidden = !shortcut;
+    $('shortcut').textContent = shortcut || '';
+    panel.classList.toggle('primary', open.hidden);
+    panel.hidden = !tools;
+    panel.disabled = !tools || winId === undefined;
+    $('panel-label').textContent =
+      translationEnabled && writingEnabled
+        ? '打开翻译与写作面板'
+        : translationEnabled
+          ? '打开翻译面板'
+          : '打开写作面板';
+    document.querySelector<HTMLElement>('.manual-help')!.hidden = !tools || sidebarOnly;
+    site.hidden = !tools || !url;
+    $('host').textContent = url?.hostname || '';
+    $('toggle').hidden = !tools || !url;
+    $('toggle').textContent = blocked ? '恢复此站点' : '暂停此站点';
+    $('enable').hidden = !url || has || !!blocked;
+    $('site-state').hidden = !has && !blocked;
+    $('site-state').dataset.paused = String(!!blocked);
+    $('site-state').textContent = blocked ? '此站点已暂停' : '已授权划词入口';
+    if (connectionRequest === connectionRead) paintConnection(c);
+    $('writing-intro-notice').hidden = !writingEnabled || !c.onboardingComplete || c.writingIntroSeen;
+    status(
+      !tools
+        ? FEATURES_OFF
+        : sidebarOnly
+          ? translationEnabled && current?.url?.startsWith('http')
+            ? '此页面使用侧边栏；粘贴原文，或选中文字后右键翻译。'
+            : '可打开面板，粘贴原文。'
+          : '',
+    );
+  } catch {
+    status('无法读取当前页，请重新打开扩展。', true);
+  } finally {
+    if (id === refreshId) main.setAttribute('aria-busy', 'false');
+  }
+}
+void refresh();
+
+panel.addEventListener('click', async () => {
+  if (panel.disabled || winId === undefined) return;
+  try {
+    // Open synchronously within the click gesture, even on restricted pages.
+    await chrome.sidePanel.open({ windowId: winId });
+    window.close();
+  } catch {
+    status('无法打开面板，请重新打开插件菜单。', true);
+  }
+});
+checkButton.addEventListener('click', async () => {
+  if (!checkTarget || checkButton.disabled) return;
+  checkButton.disabled = true;
+  try {
+    if (await checkToolbarTarget(checkTarget, blockedHosts)) {
+      window.close();
+      return;
+    }
+  } catch {}
+  await refresh();
+  status('输入框已变化，请重新点入要检查的文字。', true);
+});
+open.addEventListener('click', async () => {
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'openActive' });
+    if (r.ok) window.close();
+    else status(r.error || '请先选中文字。', true);
+  } catch {
+    status('无法读取当前页，请重新打开扩展。', true);
+  }
 });
 $('enable').addEventListener('click', async () => {
   if (!origin) return;
   try {
     const granted = await chrome.permissions.request({ origins: [origin] });
-    if (!granted) { status('未授权；可以用上方按钮临时打开。'); return; }
+    if (!granted) {
+      status('未授权；可以用上方按钮临时打开。');
+      return;
+    }
     await chrome.runtime.sendMessage({ type: 'syncSites' });
     if (tab?.id) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-    await refresh(); status('已启用。关闭菜单，重新划选文字即可。');
-  } catch { status('此页面无法注入扩展，请刷新或换一个普通网页。', true); }
+    await refresh();
+    status('已启用。关闭菜单，重新划选文字即可。');
+  } catch {
+    status('此页面无法注入扩展，请刷新或换一个普通网页。', true);
+  }
 });
-$('toggle').addEventListener('click', async () => { const r = await chrome.runtime.sendMessage({ type: 'toggleSite' }); if (r.error) status(r.error, true); else { await refresh(); status('站点设置已更新。'); } });
-
-$('open-writing-intro').addEventListener('click',()=>{void chrome.tabs.create({url:chrome.runtime.getURL('options.html#writing-guide')}).then(()=>window.close());});
-$('skip-writing-intro').addEventListener('click',async()=>{
-  try{const result=await chrome.runtime.sendMessage({type:'dismissWritingIntro'});if(result.error)throw new Error(result.error);$('writing-intro-notice').hidden=true;}
-  catch(e){status((e as Error).message,true);}
+$('toggle').addEventListener('click', async () => {
+  button('toggle').disabled = true;
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'toggleSite' });
+    if (r.error) status(r.error, true);
+    else await refresh();
+  } catch {
+    status('无法读取当前页，请重新打开扩展。', true);
+  } finally {
+    button('toggle').disabled = false;
+  }
 });

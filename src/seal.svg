@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".72" y2="1">
+      <stop stop-color="#5f87d7"/><stop offset=".56" stop-color="#375baf"/><stop offset="1" stop-color="#253f88"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#ink)"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="#202f72" stroke-opacity=".22" stroke-width="2"/>
+  <!-- A split nib in place of the top dot of 文. -->
+  <path d="M26 10l8-2 4 6-4.5 7-1.8-6.3a1.8 1.8 0 1 0-1.4.4L32 21l-7-4z" fill="#ffda91"/>
+  <g fill="#fffef9">
+    <path d="M11 22.5Q29 22.2 48 19L54 22Q54 24 50 24Q34 24 14 27Z"/>
+    <path d="M37.5 23l7 1.5C40 38 28 50 10 53v-2C24 45 34 35 37.5 23Z"/>
+    <path d="M19 26l3-1C29 38 41 45 55 47L49 52C34 47 25 38 19 26Z"/>
+  </g>
+</svg>

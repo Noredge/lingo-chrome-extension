@@ -33,6 +33,7 @@ try{
  const sidebar=await ctx.newPage();sidebar.on('pageerror',e=>errors.push(e.message));await sidebar.goto(`chrome-extension://${worker.url().split('/')[2]}/sidepanel.html`);
  const side=sidebar.locator('#lingo-extension-root');
  const openSidebarOptions=async()=>{
+  await side.locator('.rewrite-options > summary').waitFor();
   const disclosure=side.locator('.rewrite-options:not([open]) > summary');
   if(await disclosure.isVisible())await disclosure.click();
  };
@@ -118,6 +119,8 @@ try{
  check('managing unrelated presets does not start or interrupt API requests and updates other panels');
  await manager.locator(`[data-preset-id="${grammar}"]`).getByRole('button',{name:'编辑',exact:true}).click();await manager.locator('.preset-instruction').fill('Fix grammar without changing the tone.');
  await manager.getByRole('button',{name:'保存预设',exact:true}).click();await manager.locator('.preset-form').waitFor({state:'hidden'});
+ // The manager and the content script receive the change in separate extension messages.
+ await host.locator('.write-actions button').first().waitFor({state:'detached',timeout:2000});
  assert.equal(await host.locator('.write-actions button').count(),0);
  await host.locator(`[data-preset="${grammar}"]`).click();await done(host);assert.equal(calls.at(-1).editing_request,'Fix grammar without changing the tone.');
  check('editing a preset discards its cached result and the next execution uses new instructions');
@@ -128,7 +131,9 @@ try{
  if(await host.locator('.source-editor').isHidden())await host.locator('.source summary').click();await host.locator('.source-editor').fill('I has a layout preview.');await host.locator(`[data-preset="${polite}"]`).click();await done(host);await host.getByRole('button',{name:'对比',exact:true}).click();
  await close();
  await settings.setViewportSize({width:360,height:800});await manager.getByRole('button',{name:'新增预设',exact:true}).click();await manager.locator('.preset-name').fill('窄窗口');await manager.locator('.preset-instruction').fill('保留原意，缩短句子。');assert.equal(await settings.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await manager.locator('.cancel-preset').click();check('preset management fits a narrow settings page');
- await settings.close();const newSettings=ctx.waitForEvent('page');await openSidebarOptions();await side.getByRole('button',{name:'管理预设',exact:true}).click();settings=await newSettings;await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());check('Manage presets opens a new settings tab at the section when none exists');
+ // Keep the sidebar attached to a stable active tab while the settings tab closes.
+ await sidebar.bringToFront();await settings.close();await openSidebarOptions();
+ const newSettings=ctx.waitForEvent('page');await side.getByRole('button',{name:'管理预设',exact:true}).click();settings=await newSettings;await settings.waitForURL('**/options.html#presets');await settings.locator('#settings-writing:not([hidden])').waitFor();await settings.locator('#settings-presets .add-preset').waitFor();assert(await settings.locator('#setup-dialog').isHidden());check('Manage presets opens a new settings tab at the section when none exists');
  saved=await state();assert(!JSON.stringify(saved).includes('I has a layout preview.'));
  const beforeRestart=calls.length;await ctx.close();ctx=null;await boot();assert.deepEqual(await state(),saved);assert.equal(calls.length,beforeRestart);
  check('saved presets survive browser restart without persisting source text');

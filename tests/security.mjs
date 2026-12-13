@@ -35,7 +35,7 @@ try {
 
  await options.reload();await options.locator('#key-options').evaluate(el=>el.open=true);await options.locator('#storage-mode').selectOption('device');
  await options.getByLabel('API Key',{exact:true}).fill(fake);await options.getByRole('button',{name:'保存设置',exact:true}).click();
- await options.locator('#key-status').filter({hasText:'Key 已配置'}).waitFor();
+ await options.locator('#key-status').filter({hasText:'待验证'}).waitFor();
  assert.equal(await options.getByLabel('API Key',{exact:true}).inputValue(),'');assert.deepEqual(await stats(),{plain:false,vault:false,session:true,leak:false});check('device mode saves through UI without password or extra checkbox and clears key input');
  await context.close();await boot();c=await config();assert(c.hasKey&&!c.hasVault&&c.storageMode==='device');assert.equal(await options.locator('#unlock-section').isVisible(),false);check('device key survives real browser restart without unlocking');
  const keyMetadata=()=>worker.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open('lingo-device-vault',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction('keys'),q=tx.objectStore('keys').get('aes');tx.oncomplete=()=>{const k=q.result;db.close();resolve(k?{type:k.type,algorithm:k.algorithm.name,length:k.algorithm.length,extractable:k.extractable}:null)};tx.onerror=()=>reject(tx.error)};r.onerror=()=>reject(r.error)}));

@@ -58,7 +58,40 @@ try{
  await host.locator('.close').click();assert.equal(await host.locator('.popover').isVisible(),false);assert.equal(await host.locator('.mark').count(),2);
  const redRect=await host.locator('.mark:not(.style)').boundingBox();await page.mouse.move(redRect.x+1,redRect.y-7);await page.mouse.down();await page.mouse.move(redRect.x+redRect.width-1,redRect.y-7,{steps:4});await page.mouse.up();assert.equal(await host.locator('.popover').isVisible(),false);assert(await a.evaluate(e=>e.selectionStart!==e.selectionEnd));
  check('clicking the marked word opens its suggestion; collapse preserves marks and drag selection remains native');
- await open();await host.locator('.run').focus();await host.locator('.run').press('Enter');await waitDone();assert.equal(await a.evaluate(e=>document.activeElement===e),true);await page.waitForFunction(()=>document.querySelector('#lingo-inline-root')?.shadowRoot.querySelectorAll('.mark').length===2,{},{timeout:1500});check('keyboard check completion retains diagnostics after returning focus to the field');
+ // Hold the response beyond the frame in which Chromium blurs disabled controls.
+ const beginKeyboardCheck=async()=>{
+   await open();
+   behavior='held';
+   release=undefined;
+   const request=ctx.waitForEvent('request',r=>r.url().endsWith('/responses'));
+   await host.locator('.run').focus();
+   await page.keyboard.down('Enter');
+   await request;
+   await page.waitForTimeout(140);
+   await host.locator('.cancel:focus').waitFor({timeout:1800});
+   assert.equal(typeof release,'function');
+   await page.keyboard.down('Enter');
+   await page.keyboard.up('Enter');
+   assert.equal(await host.locator('.trigger').getAttribute('aria-busy'),'true');
+ };
+ const originalText=await a.inputValue(),keyboardCalls=calls.length;
+ await beginKeyboardCheck();
+ await page.keyboard.press('Enter');
+ await host.locator('.run:focus').waitFor({timeout:1800});
+ assert((await host.locator('.status').textContent()).includes('已停止'));
+ release();
+ await page.waitForTimeout(70);
+ assert.equal(await host.locator('.issue').count(),0);
+ assert.equal(await a.inputValue(),originalText);
+ check('keyboard checking moves focus to Stop before disabling Run, ignores held Enter and supports cancellation');
+ await beginKeyboardCheck();
+ release();
+ await waitDone();
+ assert.equal(await a.evaluate(e=>document.activeElement===e),true);
+ await page.waitForFunction(()=>document.querySelector('#lingo-inline-root')?.shadowRoot.querySelectorAll('.mark').length===2,{},{timeout:1500});
+ assert.equal(calls.length,keyboardCalls+2);
+ assert.equal(await a.inputValue(),originalText);
+ check('keyboard check completion retains diagnostics after returning focus to the field');
  await run([],'This sentence is correct.','a',false);assert.equal(await host.locator('.popover').isVisible(),true);assert((await host.locator('.status').textContent()).includes('未发现'));check('zero-issue results remain visible instead of silently hiding feedback');
 
  await run([item('has','have')],'I has a plan.');await select();await a.evaluate(e=>e.addEventListener('input',()=>{e.value='Site rewrote the field.'},{once:true}));await host.locator('.accept').click();assert.equal(await host.locator('.issue').count(),0);assert((await host.locator('.status').getAttribute('class')).includes('error'));assert.notEqual(await a.inputValue(),'I have a plan.');check('site interference during a native edit is detected and invalidates all remaining suggestions');
@@ -71,7 +104,23 @@ try{
  await run([item('has','have')],long);await host.locator('.close').click();await a.evaluate(e=>e.scrollTop=75);await page.waitForTimeout(250);const fieldRect=await a.boundingBox();for(const mark of await host.locator('.mark').all()){const m=await mark.boundingBox();assert(m.y>=fieldRect.y&&m.y+m.height<=fieldRect.y+fieldRect.height);}
  await a.evaluate(e=>{e.style.width='275px';e.scrollTop=e.scrollHeight});await page.waitForTimeout(250);assert.equal(await host.locator('.mark').count(),0);check('wrapping, resizing and internal scrolling clip underlines to the visible text box');
  await run([item('has','have')],undefined,'nested');await host.locator('.close').click();await page.locator('#scroller').evaluate(e=>e.scrollTop=220);await page.waitForTimeout(250);assert.equal(await host.locator('.mark').count(),0);check('nested overflow containers clip scrolled-away diagnostics');
- await run([item('has','have')],'I has a plan.');for(const [locale,label] of [['en','Check full text'],['zh-TW','檢查全文'],['zh-CN','检查全文']]){await message({type:'setUiLanguage',uiLanguage:locale});await page.waitForTimeout(100);await focus();await open();await host.getByRole('button',{name:label,exact:true}).waitFor();}check('inline controls follow all three UI languages without translating source text');
+ await run([item('has','have')],'I has a plan.');
+ const checkedRow=await host.locator('.issue').first().elementHandle(),localeCalls=calls.length;
+ for(const [locale,label] of [['en','Check again'],['zh-TW','重新檢查'],['zh-CN','重新检查']]){
+   await message({type:'setUiLanguage',uiLanguage:locale});
+   await host.getByRole('button',{name:label,exact:true}).waitFor({timeout:3000});
+   assert(await checkedRow.evaluate(row=>row.isConnected));
+   assert.equal(await a.inputValue(),'I has a plan.');
+   assert.equal(await host.locator('.issue del').textContent(),'has');
+ }
+ assert.equal(calls.length,localeCalls);
+ check('changing the UI language preserves the checked row, source and request count');
+ await a.fill('I has a new plan.');await focus();await open();
+ for(const [locale,label] of [['en','Check full text'],['zh-TW','檢查全文'],['zh-CN','检查全文']]){
+   await message({type:'setUiLanguage',uiLanguage:locale});
+   await host.getByRole('button',{name:label,exact:true}).waitFor({timeout:3000});
+ }
+ check('inline controls follow all three UI languages without translating source text');
  await page.setViewportSize({width:360,height:640});await focus();await open();await page.waitForFunction(()=>{const r=document.querySelector('#lingo-inline-root')?.shadowRoot.querySelector('.popover').getBoundingClientRect();return r&&r.left>=0&&r.right<=361&&r.top>=0&&r.bottom<=641;},{},{timeout:3000});const popup=await host.locator('.popover').boundingBox();assert(popup.x>=0&&popup.x+popup.width<=361&&popup.y>=0&&popup.y+popup.height<=641);check('popover fits a narrow viewport');
  await page.setViewportSize({width:1100,height:900});await a.evaluate(e=>{e.style.width='420px';e.style.top='0'});await run([item('has','have'),item('go','goes')],'I has a plan.\nShe go to school.');await select();await page.screenshot({path:path.join(evidence,'inline-suggestion.png')});
  await page.bringToFront();const paused=await message({type:'toggleSite'});assert(paused.settings.blockedHosts.includes('127.0.0.1'));await page.waitForTimeout(150);assert.equal(await host.count(),0);check('pausing the site clears diagnostics and removes inline controls');

@@ -22,10 +22,25 @@ for name,sha in provenance['sourceRuntime'].items():
 assert set(provenance['sourceRuntime'])=={str(p.relative_to(dist)) for p in dist.rglob('*') if p.is_file()}
 for name,sha in provenance['images'].items():
  assert hashlib.sha256((assets/name).read_bytes()).hexdigest()==sha, f'截图变更后需重新生成来源记录: {name}'
-screenshots=sorted(assets.glob('0*-1280x800.png'))
-assert len(screenshots)==5
-for screenshot in screenshots:
- data=screenshot.read_bytes(); assert data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',data[16:24])==(1280,800)
+def check_png(relative, width, height, color=2):
+ assert relative in provenance['images'], f'Missing image digest for {relative}'
+ data=(assets/relative).read_bytes()
+ assert data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>IIBB',data[16:26])==(width,height,8,color), relative
+
+screenshots=[]
+for locale in ('.', 'en', 'zh-TW'):
+ names=sorted(p.name for p in (assets/locale).glob('0*-1280x800.png'))
+ assert [name[:3] for name in names]==['01-', '02-', '03-', '04-', '05-'], locale
+ for name in names:
+  relative=(Path(locale)/name).as_posix()
+  check_png(relative,1280,800)
+  screenshots.append(relative)
+check_png('icon-128.png',128,128,6)
+assert (assets/'icon-128.png').read_bytes()==(dist/'icons/128.png').read_bytes()
+check_png('promo-440x280.png',440,280)
+check_png('marquee-1400x560.png',1400,560)
+check_png('social-1280x640.png',1280,640)
+assert (dist/'privacy.html').read_bytes()==(root/'docs/privacy.html').read_bytes()
 
 files=sorted(p for p in dist.rglob('*') if p.is_file())
 for p in files:

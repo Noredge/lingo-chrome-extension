@@ -46,3 +46,14 @@ test('locale follows Chrome and manual override is independent',()=>{
  setLanguage('en');assert.equal(t('复制'),'Copy');assert.equal(t('自然结果'),'Natural result');assert.equal(t('连接成功 · 你好'),'Connected · 你好');
  setLanguage('zh-TW');assert.equal(t('翻译'),'翻譯');setLanguage('zh-CN');
 });
+
+test('localization leaves user values and replacement patterns intact',()=>{
+ setLanguage('en');
+ try{
+  for(const value of ['constructor','__proto__','toString','$& $1 ${name}', '复制']){
+   if(value!=='复制')assert.equal(t(value),value);
+   assert.equal(t('移除词条：'+value),'Remove word: '+value);
+  }
+  assert.equal(t('调整浮窗大小：左上角'),'Resize panel: top left corner');
+ }finally{setLanguage('zh-CN');}
+});

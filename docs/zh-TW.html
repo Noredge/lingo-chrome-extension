@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="only light" />
+    <title>Lingo · Chrome 劃詞翻譯與寫作助手</title>
+    <meta
+      name="description"
+      content="在網頁中查譯文和例句。寫信時，逐一校對草稿，或讓語氣更委婉。 Chrome 120+ · 自備 API Key，用量由服務商計費。"
+    />
+    <link rel="canonical" href="https://noredge.github.io/lingo-chrome-extension/zh-TW.html" />
+    <link rel="alternate" hreflang="zh-CN" href="https://noredge.github.io/lingo-chrome-extension/" />
+    <link
+      rel="alternate"
+      hreflang="zh-TW"
+      href="https://noredge.github.io/lingo-chrome-extension/zh-TW.html"
+    />
+    <link rel="alternate" hreflang="en" href="https://noredge.github.io/lingo-chrome-extension/en.html" />
+    <link rel="alternate" hreflang="x-default" href="https://noredge.github.io/lingo-chrome-extension/" />
+    <link rel="icon" href="media/seal.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="site.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://noredge.github.io/lingo-chrome-extension/zh-TW.html" />
+    <meta property="og:title" content="Lingo · Chrome 劃詞翻譯與寫作助手" />
+    <meta property="og:description" content="在網頁中查譯文和例句。寫信時，逐一校對草稿，或讓語氣更委婉。" />
+    <meta
+      property="og:image"
+      content="https://noredge.github.io/lingo-chrome-extension/media/social-1280x640.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content="Lingo · Translate &amp; Write" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">跳至主要內容</a>
+    <header>
+      <div class="brand"><img alt="" width="38" height="38" src="media/seal.svg" />Lingo</div>
+      <nav aria-label="Lingo">
+        <a href="#examples">使用範例</a><a href="#help">使用說明</a
+        ><a href="privacy.html#zh-TW">隱私權政策</a>
+      </nav>
+      <nav aria-label="介面語言">
+        <a lang="zh-CN" hreflang="zh-CN" href="index.html">简体中文</a>
+        <a lang="zh-TW" hreflang="zh-TW" href="zh-TW.html" aria-current="page">繁體中文</a>
+        <a lang="en" hreflang="en" href="en.html">English</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="letter">
+        <div class="intro">
+          <h1>讀懂來信，<br /><em>寫好回信</em>。</h1>
+          <p>在網頁中查譯文和例句。寫信時，逐一校對草稿，或讓語氣更委婉。</p>
+          <div class="actions">
+            <a
+              class="install"
+              href="https://chromewebstore.google.com/detail/imofdjefcigddmfpoifioiejgkfnomip"
+              >從 Chrome 商店安裝<span aria-hidden="true">↗</span></a
+            >
+            <a href="https://github.com/Noredge/lingo-chrome-extension/releases/latest">GitHub 下載</a>
+          </div>
+          <p class="note">Chrome 120+ · 自備 API Key，用量由服務商計費。</p>
+        </div>
+        <img class="art" width="900" height="461" alt="" src="media/stationery.webp" fetchpriority="high" />
+      </section>
+      <section id="examples">
+        <h2>從來信到回信</h2>
+        <fieldset>
+          <legend class="sr-only">使用範例</legend>
+          <div class="gallery">
+            <input type="radio" id="example-1" name="example" checked />
+            <label for="example-1"
+              ><strong>劃詞翻譯</strong><span>選取一句話，點選旁邊的「文」查看譯文。</span></label
+            >
+            <a class="preview" href="media/zh-TW/01-translation.webp" title="點選截圖可放大。">
+              <img
+                src="media/zh-TW/01-translation.webp"
+                width="1280"
+                height="800"
+                alt="在選取的英文旁顯示可移動的浮動視窗，譯文和複製按鈕位於最上方。"
+              />
+            </a>
+            <input type="radio" id="example-2" name="example" />
+            <label for="example-2"
+              ><strong>調整語氣</strong><span>展開「改寫」，比較兩版郵件，決定是否替換原文。</span></label
+            >
+            <a class="preview" href="media/zh-TW/02-refinement.webp" title="點選截圖可放大。">
+              <img
+                src="media/zh-TW/02-refinement.webp"
+                width="1280"
+                height="800"
+                alt="根據校對結果繼續調整語氣，查看英文郵件的變更。"
+                loading="lazy"
+                fetchpriority="low"
+              />
+            </a>
+            <input type="radio" id="example-3" name="example" />
+            <label for="example-3"
+              ><strong>行內校對</strong
+              ><span>紅色波浪線標示文法或拼字問題，綠色實線提供可選的表達建議。</span></label
+            >
+            <a class="preview" href="media/zh-TW/03-inline-suggestions.webp" title="點選截圖可放大。">
+              <img
+                src="media/zh-TW/03-inline-suggestions.webp"
+                width="1280"
+                height="800"
+                alt="將滑鼠停在紅色波浪線上，建議卡會顯示說明和可以套用的替換詞。"
+                loading="lazy"
+                fetchpriority="low"
+              />
+            </a>
+            <input type="radio" id="example-4" name="example" />
+            <label for="example-4"
+              ><strong>寫作設定</strong><span>決定在哪些網站開啟自動檢查。翻譯和寫作可分別開啟。</span></label
+            >
+            <a class="preview" href="media/zh-TW/04-writing-settings.webp" title="點選截圖可放大。">
+              <img
+                src="media/zh-TW/04-writing-settings.webp"
+                width="1280"
+                height="800"
+                alt="信箋版設定頁顯示本機範例和寫作偏好。圖中使用者已開啟自動檢查。"
+                loading="lazy"
+                fetchpriority="low"
+              />
+            </a>
+            <input type="radio" id="example-5" name="example" />
+            <label for="example-5"
+              ><strong>單字與片語</strong><span>選取片語，看看它的常見搭配和雙語例句。</span></label
+            >
+            <a class="preview" href="media/zh-TW/05-words-and-phrases.webp" title="點選截圖可放大。">
+              <img
+                src="media/zh-TW/05-words-and-phrases.webp"
+                width="1280"
+                height="800"
+                alt="浮動視窗列出 make room for 的含義、用法和例句。"
+                loading="lazy"
+                fetchpriority="low"
+              />
+            </a>
+          </div>
+        </fieldset>
+        <p class="note">點選截圖可放大。 範例採用虛構文字和固定回覆。實際結果取決於所選模型。</p>
+      </section>
+      <div class="support" id="help">
+        <section>
+          <h2>第一次使用</h2>
+          <p>
+            首次開啟 Lingo，點選「先試改一句」就能在本機套用與復原修改，無須 API
+            Key。進入設定後，點選「換一句」還可以看翻譯和改寫範例。
+          </p>
+          <p>
+            處理自己的文字時，請連接 OpenAI 或相容 Responses API 的服務，填入 Key
+            和模型，核對網址並測試連線。只為需要的網站授權。
+          </p>
+          <p>
+            <b>自動檢查預設為關閉。</b>
+            手動檢查輸入框、首次自動檢查和大幅修改或範圍不明時，會傳送目前輸入框全文，可能包含郵件草稿。長文中的小幅修改通常只傳送變更的句段和鄰近的上下文。請求會直接送達你選擇的服務。
+            <a href="privacy.html#zh-TW">隱私權政策</a>
+          </p>
+        </section>
+        <section>
+          <h2>使用說明</h2>
+          <details>
+            <summary>選取文字後，為何沒看到「文」？</summary>
+            <p>
+              從工具列開啟
+              Lingo，確認已開啟翻譯、未暫停目前網站，視需要授權後重新整理網頁。瀏覽器內部頁面有使用限制。
+            </p>
+          </details>
+          <details>
+            <summary>怎麼檢查正在寫的文字？</summary>
+            <p>
+              在輸入框中按右鍵，選擇「用 Lingo 檢查目前輸入框」。點選替換詞或按 Enter
+              套用修改。在長文中只改一句，其他段落仍然適用的建議會保留。
+            </p>
+          </details>
+          <details>
+            <summary>如何處理 PDF 和複雜的編輯器？</summary>
+            <p>
+              在 PDF 選取文字後按右鍵翻譯或校對。使用 Google
+              文件等編輯器時，可將原文貼到側邊欄，再複製結果。側邊欄為各分頁保留暫存草稿，關閉側邊欄會清除全部草稿。
+            </p>
+          </details>
+          <details>
+            <summary>如何手動安裝或更新？</summary>
+            <p>
+              在
+              <a href="https://github.com/Noredge/lingo-chrome-extension/releases/latest">GitHub Releases</a>
+              的 Assets 下載 <code>Lingo-…-webstore.zip</code> 並解壓縮。開啟
+              <code>chrome://extensions</code>，啟用開發人員模式，按「載入未封裝項目」，選取包含
+              <code>manifest.json</code> 的資料夾。更新時使用同一個資料夾，重新載入擴充功能並重新整理網頁。
+            </p>
+          </details>
+          <details>
+            <summary>遇到問題，如何回報？</summary>
+            <p>
+              請透過 <a href="https://github.com/Noredge/lingo-chrome-extension/issues">GitHub Issues</a> 或<a
+                href="mailto:hongbin.lei98@gmail.com"
+                >電子郵件</a
+              >提供瀏覽器版本及重現步驟。請使用虛構內容並在截圖中隱藏 Key、密碼和私人資訊。
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <span>Lingo · Noredge · MIT License</span>
+      <a href="https://github.com/Noredge/lingo-chrome-extension">GitHub 原始碼</a>
+      <a href="https://github.com/Noredge/lingo-chrome-extension/issues">回報問題</a>
+      <a href="privacy.html#zh-TW">隱私權政策</a>
+    </footer>
+  </body>
+</html>

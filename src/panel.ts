@@ -1,3 +1,5 @@
+import {icon} from './icons';
+import {connectionStates, type ConnectionState} from './connection';
 import {movable} from './movable';
 import {featureFor, FEATURES_OFF, type Features} from './features';
 import { localize, setLanguage, resolveLanguage, t } from './i18n';
@@ -8,21 +10,21 @@ import { resizeBounds, type Edge } from './layout';
 import { diffText, type TextDiff } from './diff';
 import { createPresetPicker } from './preset-controls';
 import type { RewritePreset } from './presets';
-import { parseLookup, validateLookupText, type WordLookup } from './lookup';
+import { parseLookup, preferTranslationForSelection, validateLookupText, type WordLookup } from './lookup';
 import { createShortcutGuard, plainKey } from './shortcuts';
 
-export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={}) {
+export function createPanel(options:{container?:HTMLElement;onClose?:()=>void;onEdit?:()=>void;signal?:AbortSignal}={}) {
   const docked=!!options.container;
   const host = document.createElement('div'); host.id = 'lingo-extension-root';
-  host.style.cssText = docked ? 'display:block;height:100%;color-scheme:light' : 'all:initial!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;z-index:2147483647!important;color-scheme:light!important';
-  const root = host.attachShadow({ mode: 'open' }); localize(root);
+  host.style.cssText = docked ? 'display:block;height:100%;color-scheme:only light' : 'all:initial!important;position:fixed!important;left:0!important;top:0!important;width:0!important;height:0!important;z-index:2147483647!important;color-scheme:only light!important';
+  const root = host.attachShadow({ mode: 'open' }); localize(root, options.signal);
   // Webpages can reach this open shadow root. Only real user gestures may
   // operate its controls; requestSubmit() can emit a trusted submit event,
   // so forms never dispatch tasks themselves. Click/keyboard handlers do.
   for(const type of ['click','change','submit'])root.addEventListener(type,event=>{
     if(type==='submit'||!event.isTrusted&&(type==='click'||(event.target as Element).matches('.language'))){event.preventDefault();event.stopImmediatePropagation();}
   },true);
-  const shortcutGuard=createShortcutGuard(root);
+  const shortcutGuard=createShortcutGuard(root, options.signal);
   const style = document.createElement('style'); style.textContent = css + (docked ? '.panel{position:relative;inset:auto!important;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}.drag-handle{cursor:default}.model{max-width:45%}.result{max-height:none}.panel .source[hidden]{display:none!important}' : ''); root.append(style);
   const launcher = document.createElement('button'); launcher.className = 'launcher'; launcher.textContent = '文'; launcher.title = 'Lingo · 翻译与修改'; launcher.setAttribute('aria-label', '用 Lingo 翻译选中文字'); launcher.hidden = true; root.append(launcher);
   const launcherMove=movable(launcher,[launcher]);
@@ -31,12 +33,45 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   panel.innerHTML = `<header class="drag-handle" tabindex="0" role="group" aria-label="移动浮窗：拖动标题栏，或聚焦后用方向键移动" title="拖动标题栏移动浮窗"><div class="brand"><span class="logo">文</span><div><strong>Lingo</strong><small>读懂，也写得更好</small></div></div><div class="header-actions"><button data-action="reset-layout" class="icon" title="恢复默认位置和大小" aria-label="恢复默认位置和大小">↺</button><button data-action="settings" class="icon" title="打开设置" aria-label="打开设置">⚙</button><button data-action="close" class="icon" title="关闭 · Esc" aria-label="关闭">×</button></div></header>
     <div class="body"><details class="source"><summary>选中的原文 <span class="count"></span></summary><div class="source-text" translate="no" dir="auto"></div></details>
     <div class="tool-tabs" role="group" aria-label="工具模式"><button type="button" data-tool="writing" aria-pressed="true">写作工具</button><button type="button" data-tool="lookup" aria-pressed="false">单词与短语</button></div>
-    <section class="translation"><div class="section-title"><span class="eyebrow">翻译</span><select aria-label="翻译目标语言" class="language"></select></div><div class="result translate-text" translate="no" dir="auto"></div><div class="result-status translate-status" role="status" aria-live="polite"></div><div class="result-actions translate-actions"></div></section>
+    <section class="translation"><button type="button" class="translation-toggle" aria-controls="lingo-translation-content" hidden>查看译文</button><div class="translation-content" id="lingo-translation-content"><div class="section-title"><span class="eyebrow">翻译</span><select aria-label="翻译目标语言" class="language"></select></div><div class="result translate-text" translate="no" dir="auto"></div><div class="result-status translate-status" role="status" aria-live="polite"></div><div class="result-actions translate-actions"></div></div></section>
     <section class="writing"><details class="rewrite-options"><summary>改写</summary><div class="writing-controls" id="lingo-writing-controls"><div class="presets"></div><div class="user-presets"></div><form class="custom"><input aria-label="自定义修改要求" maxlength="1000" placeholder="试试：更委婉一点…"><button type="button" aria-label="执行自定义改写">↗</button></form><button type="button" class="manage-presets">管理预设</button></div></details><div class="write-output" hidden><div class="write-heading"><div class="write-views" role="group" aria-label="写作结果视图"><button type="button" data-view="result" aria-pressed="true">结果</button><button type="button" data-view="compare" aria-pressed="false" disabled>对比</button></div></div><label class="diff-baseline" hidden>对比基准 <select aria-label="对比基准"><option value="previous">调整前</option><option value="original">最初原文</option></select></label><div class="diff-legend" hidden><span class="diff-delete">删除</span><span class="diff-insert">增加</span></div><div class="result write-diff" translate="no" dir="auto" hidden></div><div class="diff-status" role="status" hidden></div><div class="result write-text" translate="no" dir="auto"></div><div class="result-status write-status" role="status" aria-live="polite"></div><div class="result-actions write-actions"></div></div></section>
     <section class="lookup" hidden><p class="lookup-hint">了解词性、含义和使用场景。释义跟随界面语言。</p><div class="lookup-content"></div><div class="result-status lookup-status" role="status" aria-live="polite"></div><div class="result-actions lookup-actions"></div></section></div>
     <footer><span class="notice" role="status">仅发送选中文字</span><span class="model" translate="no"></span></footer>`;
   const $ = <T extends Element = HTMLElement>(s: string) => panel.querySelector<T>(s)!;
   const body=$('.body');
+  panel.classList.toggle('docked',docked);
+  $('[data-action=reset-layout]').replaceChildren(icon(docked?'clear':'reset'));
+  $('[data-action=settings]').replaceChildren(icon('controls'));
+  $('[data-action=close]').replaceChildren(icon('close'));
+  $('.custom button').replaceChildren(icon('arrow'));
+  $('.logo').setAttribute('aria-hidden','true');
+  $('.eyebrow').prepend(icon('language'));
+  $('[data-tool=lookup]').prepend(icon('book'));
+  const toolLabel = document.createElement('span');
+  const writingIcon = icon('nib'), translationIcon = icon('language');
+  $('[data-tool=writing]').replaceChildren(writingIcon,toolLabel);
+  if(docked){
+    panel.setAttribute('role','region');
+    const heading=document.createElement('h1');heading.textContent='Lingo';
+    $('.brand strong').replaceWith(heading);
+    $('[data-action=close]').title='关闭';
+  }
+  function openConnection(){
+    void chrome.runtime.sendMessage({type:'options',section:'connection'})
+      .then(result=>{if(result?.error)notify(result.error);})
+      .catch(()=>notify('扩展已更新，请刷新网页后使用。'));
+  }
+  const connectionHint=document.createElement('div');
+  connectionHint.className='connection-hint';connectionHint.hidden=true;
+  const stateLabel=document.createElement('span'),connectButton=document.createElement('button');
+  connectButton.type='button';connectButton.addEventListener('click',openConnection);
+  connectionHint.append(icon('plug'),stateLabel,connectButton);
+  if(docked)body.before(connectionHint);
+  function showConnection(state:ConnectionState){
+    connectionHint.hidden=!hasTools()||!['missing','locked','unreadable','consent','permission','rejected'].includes(state);
+    stateLabel.textContent=connectionStates[state].label;
+    connectButton.textContent=connectionStates[state].action;
+  }
   const sections=Array.from(body.children);
   const sourceDetails=$<HTMLDetailsElement>('.source');
   const preview=document.createElement('span');preview.className='source-preview';preview.translate=false;preview.dir='auto';
@@ -54,12 +89,24 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       cursor=section.nextElementSibling;
     }
   }
+  let translationExpanded=false;
+  $('.translation-toggle').addEventListener('click',()=>{translationExpanded=!translationExpanded;render();});
   let selectionTask:'translation'|'writing'='translation';
   const language = $<HTMLSelectElement>('.language');
+  const languageHome=language.parentElement!;
+  function positionLanguage(){
+    if(!docked)return;
+    const besideSubmit=!selectionLayout&&sourceDetails.open&&features.translationEnabled&&toolView==='writing';
+    const submit=$('.source-submit');
+    if(besideSubmit&&language.parentElement===languageHome)submit.before(language);
+    if(!besideSubmit&&language.parentElement!==languageHome)languageHome.append(language);
+    languageHome.hidden=besideSubmit&&!activeTranslation;
+  }
+  if(docked)sourceDetails.addEventListener('toggle',positionLanguage);
   type Conversation = {parent:HTMLElement; drawer:HTMLElement; scroller:HTMLElement; list:HTMLElement; heading:HTMLElement; live:HTMLElement; actions:HTMLElement; owner?:Result; version?:ResultVersion; pending?:Result; signature?:string};
   const conversations = new Map<'translate'|'write',Conversation>();
   for (const prefix of ['translate','write'] as const) {
-    const parent = $(prefix === 'write' ? '.write-output' : '.translation');
+    const parent = $(prefix === 'write' ? '.write-output' : '.translation-content');
     const drawer = document.createElement('section'); drawer.className = `${prefix}-drawer refinement-drawer`; drawer.id = `${prefix}-refinement`; drawer.hidden = true; drawer.setAttribute('aria-label','调整对话');
     const heading = document.createElement('div'); heading.className = 'conversation-heading';
     const count = document.createElement('span'); count.className = 'conversation-title'; count.textContent='继续调整'; heading.append(count);
@@ -72,7 +119,9 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     const actions=document.createElement('div');actions.className='conversation-actions';
     scroller.append(list); drawer.append(heading,scroller,actions); parent.append(live,drawer);
     conversations.set(prefix,{parent,drawer,scroller,list,heading,live,actions});
-    new ResizeObserver(()=>sizeConversation(prefix)).observe(scroller);
+    const observer = new ResizeObserver(()=>sizeConversation(prefix));
+    observer.observe(scroller);
+    options.signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
     collapse.addEventListener('click', () => closeRefinement(prefix));
     collapse.title='Esc 收起，保留草稿';collapse.setAttribute('aria-keyshortcuts','Escape');
     const controls = document.createElement('div'); controls.className = `${prefix}-followup result-followup`; controls.hidden = true;
@@ -96,13 +145,31 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   const modeLabel=document.createElement('span');modeLabel.className='writing-mode-label';
   const changeMode=document.createElement('button');changeMode.type='button';changeMode.textContent='更换方式';changeMode.setAttribute('aria-expanded','false');
   changeMode.setAttribute('aria-controls','lingo-writing-controls');
-  writingSummary.append(modeLabel,changeMode);$('.writing').prepend(writingSummary);
+  writingSummary.append(icon('nib'),modeLabel,changeMode);$('.writing').prepend(writingSummary);
   changeMode.addEventListener('click',()=>{const r=results.get(activeWriting);if(r){r.controlsOpen=!r.controlsOpen;if(r.controlsOpen)rewriteOptions.open=true;render();}});
   const sourceEditor=document.createElement('textarea');
+  const quickProof=document.createElement('button');
+  quickProof.type='button';quickProof.className='quick-proof';quickProof.hidden=true;
+  quickProof.append(icon('check'),'校对原文');
+  quickProof.addEventListener('click',()=>start('proofread'));
+  const lengthWarning=document.createElement('p');
+  lengthWarning.className='length-warning result-status error';lengthWarning.hidden=true;
+  lengthWarning.id='length-warning';lengthWarning.setAttribute('role','status');
+  sourceEditor.setAttribute('aria-describedby',lengthWarning.id);
   if(sourceEditor){
     sourceEditor.className='source-editor';sourceEditor.rows=docked?5:3;sourceEditor.setAttribute('aria-label','编辑原文');sourceEditor.placeholder='在此粘贴或修改原文…';sourceEditor.dir='auto';
     $('.source-text').setAttribute('hidden','');$('.source').append(sourceEditor);
-    const actions=document.createElement('div');actions.className='source-actions';const submit=document.createElement('button');submit.type='button';submit.className='source-submit';submit.textContent='翻译';actions.append(submit);$('.source').append(actions);
+    if (docked) {
+      const stamp = document.createElement('img');
+      stamp.className = 'letter-stamp';
+      stamp.src = chrome.runtime.getURL('letter.webp');
+      stamp.alt = '';
+      stamp.draggable = false;
+      sourceEditor.after(stamp);
+    }
+    const actions=document.createElement('div');actions.className='source-actions';const submit=document.createElement('button');submit.type='button';submit.className='source-submit primary';submit.textContent='翻译';
+    if(docked)actions.append(quickProof);
+    actions.append(submit);$('.source').append(lengthWarning,actions);
     const submitSource=()=>{const text=sourceEditor.value;if(!text.trim()||text.length>MAX_TEXT)return;start(sourceMode());};
     submit.addEventListener('click',submitSource);
     sourceEditor.title='⌘/Ctrl+Enter 执行当前工具';sourceEditor.setAttribute('aria-keyshortcuts','Control+Enter Meta+Enter');submit.title='⌘/Ctrl+Enter 执行当前工具';
@@ -111,11 +178,13 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       shortcutGuard.consume(e);if(!e.repeat&&!submit.disabled)submitSource();
     });
     sourceEditor.addEventListener('input',()=>{
+      options.onEdit?.();
+      if(docked){selectionLayout=false;selectionTask='translation';}
       resultFocus=null;generation++;stopAll();if(docked){snap?.cleanup?.();snap=null;}activeLookup=activeWriting=activeTranslation='';writeView='result';render();$('.write-output').hidden=true;
       preview.textContent=sourceEditor.value;$('.source-text').textContent=sourceEditor.value;$('.count').textContent=`${sourceEditor.value.length} 字符`;
-      renderTool();
       notifySource();
-      $('.translate-status').textContent=sourceEditor.value.length>MAX_TEXT?'选中文字过长，请缩短到 16,000 个字符以内。':'点击翻译或选择写作工具，更新结果。';
+      if(sourceEditor.value.trim() && sourceEditor.value.length<=MAX_TEXT)
+        $('.translate-status').textContent=features.writingEnabled?'点击翻译或选择写作工具，更新结果。':'点击翻译，更新结果。';
     });
   }
 
@@ -135,6 +204,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   let candidate: Snapshot | null = null, generation = 0, selectedMode: Mode = 'proofread';
   let composing = false, lastPointer = { x: 30, y: 60 }, activeWriting = '', activeTranslation = '', activeLookup = '';
   let toolView: 'writing' | 'lookup' = 'writing';
+  let lookupPreferred = false;
   let writeView: 'result' | 'compare' = 'result';
   let resultFocus:'write'|null=null;
   let writingToReveal='';
@@ -155,13 +225,13 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       }
       render();
     }
-  });
+  }, options.signal);
   function applyFeatures(next:Features) {
     if(next.translationEnabled===features.translationEnabled&&next.writingEnabled===features.writingEnabled)return;
     features=next;
     if(!activeWriting)rewriteOptions.open=features.writingEnabled&&!features.translationEnabled;
     for(const [k,r] of results)if(!features[featureFor(r.mode)]){cancelResult(k);results.delete(k);}
-    if(!features.translationEnabled){activeTranslation=activeLookup='';toolView='writing';}
+    if(!features.translationEnabled){activeTranslation=activeLookup='';toolView='writing';lookupPreferred=false;}
     if(!features.writingEnabled){activeWriting=writingToReveal='';resultFocus=null;$('.write-output').hidden=true;}
     launcher.title=features.writingEnabled&&features.translationEnabled?'Lingo · 翻译与修改':features.translationEnabled?'翻译与查词':'改写与检查';
     launcher.setAttribute('aria-label', features.translationEnabled?'用 Lingo 翻译选中文字':'用 Lingo 校对选中文字');
@@ -172,21 +242,45 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   let configEpoch=0;
   async function config(featuresOnly=false) {
     const epoch=++configEpoch;
+    let chosen='';
     try {
       const c=await chrome.runtime.sendMessage({type:'config'});
-      if(epoch!==configEpoch||!c?.settings)return;
+      if(epoch!==configEpoch||options.signal?.aborted||!c?.settings)return;
       applyFeatures(c.features);
+      if(docked)showConnection(c.connectionState);
       if(featuresOnly&&profileId)return;
+      const firstConfig = !profileId;
+      if(!firstConfig && hasDraft())chosen=language.value;
       const serviceChanged = profileId !== c.profileId || settings.baseUrl !== c.settings.baseUrl || settings.model !== c.settings.model; profileId=c.profileId;
       const localeChanged = resolveLanguage(settings.uiLanguage) !== resolveLanguage(c.settings.uiLanguage);
       settings = c.settings; setLanguage(settings.uiLanguage);
-      if (localeChanged) { for (const [k,r] of results) if (r.mode === 'lookup') { cancelResult(k); results.delete(k); } activeLookup=''; render(); }
-      if (serviceChanged && !panel.hidden) close();
+      if(localeChanged){
+        // Only word explanations depend on the UI locale. Keep the other controls and focus intact.
+        for(const [k,r] of results)if(r.mode==='lookup'){cancelResult(k);results.delete(k);}
+        activeLookup='';
+        if(toolView==='lookup')renderLookup();
+      }
+      if (serviceChanged && !panel.hidden && !firstConfig) {
+        if(docked && hasDraft()){
+          // Preserve only the user's input. Never submit a draft to a new service on refresh.
+          generation++;stopAll();snap=null;resultFocus=null;
+          activeLookup=activeWriting=activeTranslation=writingToReveal='';
+          selectionTask='translation';selectionLayout=false;writeView='result';
+          sourceDetails.open=true;$('.write-output').hidden=true;
+          render();body.scrollTop=0;
+          notify('服务已更改。原文已保留，请确认后再发送。');
+        } else close();
+      }
+      if(docked)document.documentElement.lang=resolveLanguage(settings.uiLanguage);
       hasKey = c.hasKey; hasVault = c.hasVault;
     }
     catch { notify('扩展已更新，请刷新网页后使用。'); }
     language.replaceChildren(...settings.languages.map(l => { const o = document.createElement('option'); o.value = l; o.textContent = l.split('（')[0]; o.translate = false; return o; }));
-    language.value = settings.language; $('.model').textContent = new URL(settings.baseUrl).host + ' · ' + settings.model; $('.model').setAttribute('title', settings.baseUrl + '/responses');
+    language.value = settings.languages.includes(chosen)?chosen:settings.language;
+    if(activeTranslation && results.get(activeTranslation)?.language!==language.value){
+      cancelResult(activeTranslation);activeTranslation='';render();
+    }
+    $('.model').textContent = new URL(settings.baseUrl).host + ' · ' + settings.model; $('.model').setAttribute('title', settings.baseUrl + '/responses · ' + settings.model);
     if (settings.blockedHosts.includes(location.hostname)) close();
   }
   void config();
@@ -255,16 +349,26 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   }
   if(!docked)layoutControl($('.drag-handle'), 'move');
   for (const edge of edges) layoutControl($(`[data-edge="${edge}"]`), edge);
-  new ResizeObserver(() => { if (!panel.hidden && snap) position(panel, snap.rect); }).observe(panel);
+  // Keep the title bar under the pointer when a result or disclosure shrinks.
+  // A growing sheet only needs repositioning at a viewport or selection edge.
+  if (!docked) new ResizeObserver(() => {
+    if (panel.hidden || !snap) return;
+    const { top, bottom } = panel.getBoundingClientRect();
+    const coversSelection = !moved && top < snap.rect.top && bottom > snap.rect.top - 9;
+    if (bottom > innerHeight - 10 || coversSelection) position(panel, snap.rect);
+  }).observe(panel);
   function stopAll() { results.forEach(r => { clearTimeout(r.timer); r.port?.disconnect(); clearTimeout(r.pending?.timer); r.pending?.port?.disconnect(); }); results.clear(); }
   function close() {
-    selectionLayout=false;preview.textContent='';
+    selectionLayout=false;preview.textContent='';selectionTask='translation';
+    resultFocus=null;translationExpanded=false;
+    if(docked){toolView='writing';lookupPreferred=false;body.scrollTop=0;}
     rewriteOptions.open=features.writingEnabled&&!features.translationEnabled;
     gesture = null; panel.classList.remove('adjusting'); presetControls.reset();
     generation++; stopAll(); snap?.cleanup?.(); candidate?.cleanup?.(); snap = candidate = null; activeLookup = activeWriting = activeTranslation = ''; writeView = 'result'; render(); panel.hidden = launcher.hidden = true;
     for (const selector of ['.source-text','.translate-text','.write-text','.translate-status','.write-status','.translate-actions','.write-actions']) $(selector).replaceChildren();
     $<HTMLInputElement>('.custom input').value = ''; sourceEditor.value=''; renderTool(); renderLookup();
-    if(docked){notify(hasTools()?'仅发送当前原文 · 此处可复制结果':FEATURES_OFF);panel.hidden=false;$('.source').hidden=!hasTools();$<HTMLDetailsElement>('.source').open=true;sourceEditor!.value='';$<HTMLButtonElement>('.source-submit').disabled=true;$('.count').textContent='';$('.write-output').hidden=true;$('.translate-status').classList.remove('error');$('.translate-text').classList.remove('loading');$('.translate-status').textContent='在上方粘贴原文，再翻译或选择写作工具。';}
+    $('.count').textContent='';
+    if(docked){notify(hasTools()?'仅发送当前原文 · 此处可复制结果':FEATURES_OFF);panel.hidden=false;$('.source').hidden=!hasTools();$<HTMLDetailsElement>('.source').open=true;sourceEditor!.value='';$<HTMLButtonElement>('.source-submit').disabled=true;$('.count').textContent='';$('.write-output').hidden=true;$('.translate-status').classList.remove('error');$('.translate-text').classList.remove('loading');$('.translate-status').textContent=features.translationEnabled && features.writingEnabled?'在上方粘贴原文，再翻译或选择写作工具。':'';}
   }
   function scan(pointer?: {x:number;y:number}) {
     if (!hasTools() || composing || blocked() || !panel.hidden || root.activeElement) return;
@@ -292,13 +396,14 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     $('.write-output').hidden = true;
     $('.source-text').textContent = snapshot.text; $('.count').textContent = `${snapshot.text.length} 字符`;
     sourceDetails.open=false;if(sourceEditor){sourceEditor.value=snapshot.text;$<HTMLButtonElement>('.source-submit').disabled=!snapshot.text.trim()||snapshot.text.length>MAX_TEXT;}
-    mount(); panel.hidden = false; launcher.hidden = true; body.scrollTop=0;position(panel, snapshot.rect);
+    mount(); panel.hidden = false; launcher.hidden = true; body.scrollTop=0;
     notifySource();
     language.value = targetLanguage;
-    if(initialMode)toolView='writing';
+    toolView = !initialMode && lookupPreferred && !preferTranslationForSelection(snapshot.text) ? 'lookup' : 'writing';
     renderTool();
     if(initialMode||features.translationEnabled)start(initialMode||sourceMode());
     else render();
+    position(panel, snapshot.rect);
   }
   function invalidate() {
     generation++; stopAll(); snap?.cleanup?.(); snap = null;
@@ -323,7 +428,16 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     writingToReveal=mode==='translate'||mode==='lookup'?'':k;
     if (mode === 'translate') { resultFocus=null;const writing=results.get(activeWriting);if(writing)writing.refineOpen=false; if (activeTranslation !== k) cancelResult(activeTranslation); activeTranslation = k; }
     else if (mode === 'lookup') { if (activeLookup !== k) cancelResult(activeLookup); activeLookup = k; }
-    else { writeView = 'result'; if (activeWriting !== k) cancelResult(activeWriting); selectedMode = mode; activeWriting = k; $('.write-output').hidden = false; }
+    else {
+      if (!docked || mode === 'proofread') translationExpanded = false;
+      writeView = 'result';
+      if (activeWriting !== k) cancelResult(activeWriting);
+      selectedMode = mode;
+      activeWriting = k;
+      const previous = results.get(k);
+      if (!docked && previous) previous.controlsOpen = false;
+      $('.write-output').hidden = false;
+    }
     if (results.get(k)?.state === 'done' || results.get(k)?.state === 'loading') { render(); revealWritingResult(k); return; }
     const result: Result = { ...(preset?{preset:{...preset}}:{}), source: sourceEditor.value, text: '', state: 'loading', mode, instruction, language: mode === 'lookup' ? lookupLanguage() : language.value };
     results.set(k, result); render();
@@ -347,7 +461,8 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (!hasKey) { result.state = 'error'; result.error = hasVault ? 'Key 已锁定，请打开设置并输入本机解锁密码。' : '首次使用，请打开设置并填写 API Key。'; render(); return; }
     try {
       const port = chrome.runtime.connect({ name: 'lingo-task' }); result.port = port;
-      const finish = () => { clearTimeout(result.timer); result.port = undefined; port.disconnect(); };
+      let paint=0;
+      const finish = () => { cancelAnimationFrame(paint);clearTimeout(result.timer); result.port = undefined; port.disconnect(); };
       const watchdog = () => {
         clearTimeout(result.timer);
         result.timer = setTimeout(() => { if (result.state === 'loading') { result.state = 'error'; result.error = '连接中断或后台已休眠，请重试。'; finish(); render(); } }, 35000);
@@ -356,7 +471,23 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       port.onMessage.addListener(event => {
         if (g !== generation || event.id !== id || results.get(k) !== owner || (refining && owner.pending !== result) || result.state !== 'loading' || !current()) return;
         watchdog();
-        if (event.type === 'delta') result.text += event.text;
+        if (event.type === 'delta') {
+          result.text+=event.text;
+          // Keep the Stop button and keyboard focus stable during a stream. Lookup
+          // JSON and pending refinements are only presented on completion.
+          if(!refining && result.mode!=='lookup' && !paint){
+            paint=requestAnimationFrame(()=>{
+              paint=0;
+              if(g!==generation || result.state!=='loading' || results.get(k)!==result)return;
+              const prefix=k===activeTranslation?'translate':k===activeWriting?'write':null;
+              if(!prefix)return;
+              const text=$(`.${prefix}-text`);
+              text.classList.remove('loading');
+              text.textContent=result.text;
+            });
+          }
+          return;
+        }
         if (event.type === 'done') {
           try {
             if (result.mode === 'lookup') result.lookup = parseLookup(result.text);
@@ -466,14 +597,14 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     const node=(tag:string,text:string,cls:string,literal=false)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;if(literal){e.translate=false;e.dir='auto';}return e;};
     const request=(instruction:string)=>{const message=node('div','','turn-request');message.append(node('p',instruction,'turn-instruction',true));return message;};
     r.versions!.forEach((entry,i)=>{
-      const turn=node('article','','conversation-turn');turn.dataset.version=String(i);turn.setAttribute('role','listitem');turn.classList.toggle('selected-turn',i===index);
+      const turn=node('div','','conversation-turn');turn.dataset.version=String(i);turn.setAttribute('role','listitem');turn.classList.toggle('selected-turn',i===index);
       if(entry.parent!==null)turn.append(request(entry.instruction));
       const answer=node('div','','turn-answer');
       answer.append(i===index?c.live:node('div',entry.text,'turn-text',true));
       turn.append(answer);c.list.append(turn);
     });
     if(r.pending){
-      const pending=r.pending, pendingTurn=node('article','','conversation-turn pending-turn');pendingTurn.setAttribute('role','listitem');
+      const pending=r.pending, pendingTurn=node('div','','conversation-turn pending-turn');pendingTurn.setAttribute('role','listitem');
       pendingTurn.append(request(pending.instruction));
       const status=node('div',busy?'正在继续调整，当前版本已保留…':`${t(pending.error || '生成失败')} ${t('仍保留调整前的完整结果。')}`,'pending-status result-status'+(busy?'':' error'));
       status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -491,13 +622,28 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   }
   function button(label: string, fn: () => void, className = '') {
     const b = document.createElement('button'); b.textContent = label; b.className = className;
+    if(label==='复制'||label==='复制词语说明')b.prepend(icon('copy'));
+    if (className==='turn-refine') b.prepend(icon('nib'));
     b.addEventListener('click', fn); return b;
   }
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); notify('已复制'); }
+  async function copy(text:string,control:HTMLButtonElement){
+    const g=generation;
+    let ok=false;
+    try{await navigator.clipboard.writeText(text);ok=true;}
     catch {
       const area = document.createElement('textarea'); area.value = text; area.style.cssText = 'position:fixed;opacity:0'; root.append(area); area.select();
-      const ok = document.execCommand('copy'); area.remove(); notify(ok ? '已复制' : '复制失败，请选中结果手动复制。');
+      try { ok=document.execCommand('copy'); }catch{}finally{area.remove();}
+    }
+    if(g!==generation)return;
+    notify(ok?'已复制':'复制失败，请选中结果手动复制。');
+    if(ok){
+      control.querySelector('svg')?.replaceWith(icon('done'));
+      control.classList.add('copied');
+      setTimeout(()=>{
+        control.querySelector('svg')?.replaceWith(icon('copy'));
+        control.classList.remove('copied');
+        if(g===generation && $('.notice').textContent===t('已复制'))notifySource();
+      },1600);
     }
   }
   function renderResult(k: string, prefix: 'translate' | 'write') {
@@ -512,19 +658,21 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (r.state === 'loading') actions.append(button('停止', () => { cancelResult(k); render(); }));
     if (r.state === 'error') {
       actions.append(button('重试', () => { const g = generation; void config().then(() => { if (g !== generation || !current()) return; if (r.mode === 'translate') language.value = r.language; start(r.mode, r.instruction,r.preset); }); }));
-      actions.append(button('打开设置', () => { void chrome.runtime.sendMessage({ type: 'options' }).catch(()=>notify('扩展已更新，请刷新网页后使用。')); }));
+      actions.append(button('打开设置',openConnection));
     }
     if (r.state === 'done') {
       const busy = r.pending?.state === 'loading';
-      const copyButton = button('复制', () => { if (current()) void copy(visibleText); }); copyButton.disabled = busy; actions.append(copyButton);
+      const copyButton = button('复制', () => { if (current()) void copy(visibleText,copyButton); }); copyButton.disabled = busy; actions.append(copyButton);
       if (snap && snap.kind !== 'read') {
-        const replace = button('替换选中文字', () => {
+        const proofread = prefix==='write' && r.mode==='proofread';
+        const replace = button(proofread?'采用校对结果':'替换选中文字', () => {
           if (!current()) return;
           try { replaceSelection(snap!, visibleText); notify('已替换 · 可在编辑框按 ⌘Z / Ctrl+Z 撤销'); }
           catch (e) { notify((e as Error).message); }
           render();
         }, 'primary');
-        replace.disabled = busy || !canReplace(snap); replace.title = busy ? '正在继续调整，当前版本已保留…' : replace.disabled ? '原文已变化，请重新划选；仍可复制结果' : '只替换最初选中的部分'; actions.append(replace);
+        const unchanged=snap.text===visibleText;
+        replace.disabled = busy || unchanged || !canReplace(snap); replace.title = busy ? '正在继续调整，当前版本已保留…' : unchanged ? '原文与结果一致。' : replace.disabled ? '原文已变化，请重新划选；仍可复制结果' : '只替换最初选中的部分'; if(!unchanged){if(proofread)actions.prepend(replace);else actions.append(replace);}
       }
       const refine = button('继续调整', () => {
         if (!current()) return;
@@ -539,10 +687,12 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     renderConversation(k,prefix,scroll);
   }
   function renderTool() {
-    arrangeTools();
+    arrangeTools();positionLanguage();
     const lookup = toolView === 'lookup';
     $('.tool-tabs').hidden=!features.translationEnabled;
-    $('[data-tool=writing]').textContent=features.writingEnabled?'写作工具':'翻译';
+    const toolIcon = features.writingEnabled ? writingIcon : translationIcon;
+    if (!toolIcon.parentNode) toolLabel.previousSibling?.replaceWith(toolIcon);
+    toolLabel.textContent=features.writingEnabled?'写作工具':'翻译';
     $('.translation').hidden=lookup||!features.translationEnabled;
     $('.writing').hidden=lookup||!features.writingEnabled;
     $('.lookup').hidden=!lookup||!features.translationEnabled;
@@ -550,6 +700,11 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     for (const view of ['writing','lookup']) $(`[data-tool=${view}]`).setAttribute('aria-pressed', String(toolView === view));
     const submit = $<HTMLButtonElement>('.source-submit'); submit.textContent = lookup ? '查看词语' : features.translationEnabled ? '翻译' : '校对';
     submit.disabled = !hasTools() || !sourceEditor.value.trim() || sourceEditor.value.length > MAX_TEXT;
+    quickProof.hidden=!docked||lookup||!features.translationEnabled||!features.writingEnabled;
+    quickProof.disabled=submit.disabled;
+    lengthWarning.hidden=sourceEditor.value.length<=MAX_TEXT;
+    lengthWarning.textContent=lengthWarning.hidden?'':'选中文字过长，请缩短到 16,000 个字符以内。';
+    sourceEditor.setAttribute('aria-invalid',String(!lengthWarning.hidden));
     if (lookup) { try { validateLookupText(sourceEditor.value); } catch { submit.disabled = true; } if (!docked && !snap) submit.disabled = true; }
   }
   function renderLookup() {
@@ -564,7 +719,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (r.state === 'loading') actions.append(button('停止', () => { cancelResult(activeLookup); renderLookup(); }));
     if (r.state === 'error') {
       actions.append(button('重试', () => { const g = generation; void config().then(() => { if (g === generation && toolView === 'lookup') start('lookup'); }); }));
-      actions.append(button('打开设置', () => { void chrome.runtime.sendMessage({type:'options'}).catch(() => notify('扩展已更新，请刷新网页后使用。')); }));
+      actions.append(button('打开设置',openConnection));
     }
     if (r.state !== 'done' || !r.lookup) return;
     const data = r.lookup, kind = {word:'单词',phrase:'短语',other:'词语说明'}[data.kind];
@@ -594,7 +749,8 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
       content.append(card);
     }
     if (data.note) { content.append(element('p',data.note,'lookup-note',true)); copied.push(data.note); }
-    actions.append(button('复制词语说明', () => { if (current()) void copy(copied.join('\n\n')); }));
+    const copyButton=button('复制词语说明',()=>{if(current())void copy(copied.join('\n\n'),copyButton);});
+    actions.append(copyButton);
   }
   function renderComparison() {
     const r = results.get(activeWriting), ready = r?.state === 'done' && r.pending?.state !== 'loading';
@@ -626,6 +782,8 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   }
   function render() {
     if (snap && !snapshotCurrent(snap)) { invalidate(); return; }
+    // Moving the writing section to the front can clear focus before the picker closes.
+    const pickerFocused = rewriteOptions.contains(root.activeElement);
     renderTool(); renderLookup();
     renderResult(activeTranslation, 'translate'); renderResult(activeWriting, 'write'); renderComparison();
     const activePreset=results.get(activeWriting)?.preset;
@@ -633,9 +791,27 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     const writeRefining=!!writing?.refineOpen && !conversations.get('write')!.drawer.hidden,translateRefining=!!translating?.refineOpen && !conversations.get('translate')!.drawer.hidden;
     const writeFocused=writeRefining || resultFocus==='write'&&writing?.state==='done';
     $('.translation').hidden=!features.translationEnabled||toolView==='lookup'||writeFocused;$('.writing').hidden=!features.writingEnabled||toolView==='lookup'||translateRefining;
-    writingSummary.hidden=!writeFocused;rewriteOptions.hidden=writeFocused&&!writing?.controlsOpen;
+    if(docked && !sourceEditor.value.trim() && features.translationEnabled && features.writingEnabled && !activeTranslation)
+      $('.translate-status').textContent='在上方粘贴原文，再翻译或选择写作工具。';
+    // The floating card gives the result its first row, even on a read-only page.
+    // An explicitly opened sidebar picker stays available for trying several modes.
+    const floatingWriting = !docked && selectionTask === 'writing' && !!writing;
+    const proofread = selectionTask === 'writing' && writing?.mode === 'proofread';
+    const foldTranslation = floatingWriting || proofread;
+    const toggle=$<HTMLButtonElement>('.translation-toggle');
+    toggle.hidden=!foldTranslation;
+    toggle.textContent=translationExpanded?'收起译文':'查看译文';
+    toggle.setAttribute('aria-expanded',String(translationExpanded));
+    $('.translation-content').hidden=foldTranslation && !translationExpanded;
+    if(foldTranslation && !translating)$('.translation').hidden=true;
+    panel.classList.toggle('manual-source',docked&&!selectionLayout);
+    const compactWriting = writeFocused || floatingWriting ||
+      (proofread && writing?.state === 'done' && !!snap && (!rewriteOptions.open || writing.controlsOpen !== undefined));
+    writingSummary.hidden = !compactWriting;
+    rewriteOptions.hidden = compactWriting && !writing?.controlsOpen;
     modeLabel.translate=!activePreset;modeLabel.textContent=activePreset?.name || (selectedMode==='custom'?'自定义改写':MODES[selectedMode]);
     changeMode.textContent=writing?.controlsOpen?'收起改写方式':'更换方式';changeMode.setAttribute('aria-expanded',String(!!writing?.controlsOpen));
+    if (pickerFocused && rewriteOptions.hidden) changeMode.focus({ preventScroll: true });
     presetControls.select(activePreset?.id);
     panel.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b => { b.classList.toggle('selected', b.dataset.mode === selectedMode && !!activeWriting); b.setAttribute('aria-pressed', String(b.dataset.mode === selectedMode && !!activeWriting)); });
   }
@@ -652,7 +828,12 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (b?.dataset.view && current()) { writeView = b.dataset.view === 'compare' ? 'compare' : 'result'; renderComparison(); }
     if (b?.dataset.tool) {
       const next = b.dataset.tool === 'lookup' ? 'lookup' : 'writing';
-      if(next==='writing'&&features.writingEnabled)rewriteOptions.open=true;
+      lookupPreferred = next === 'lookup';
+      if(next==='writing'&&features.writingEnabled){
+        rewriteOptions.open=true;
+        const currentWriting=results.get(activeWriting);
+        if(currentWriting && rewriteOptions.hidden){currentWriting.controlsOpen=true;render();}
+      }
       if (toolView !== next) {
         if (next === 'lookup') { cancelResult(activeTranslation); cancelResult(activeWriting); } else cancelResult(activeLookup);
         toolView = next; render(); notifySource();
@@ -662,7 +843,11 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if (b?.dataset.mode) start(b.dataset.mode as Mode);
   });
   $<HTMLSelectElement>('.diff-baseline select').addEventListener('change', () => { if (current()) renderComparison(); });
-  language.addEventListener('change', () => start('translate'));
+  language.addEventListener('change', () => {
+    // A target change while composing a new sidebar draft is not a submission.
+    if(docked&&!selectionLayout&&!activeTranslation)return;
+    start('translate');
+  });
   const submitCustom=()=>{if(!shortcutGuard.ready())return;const input=$<HTMLInputElement>('.custom input');if(input.value.trim())start('custom',input.value.trim());};
   $('.custom button').addEventListener('click',submitCustom);
   $<HTMLInputElement>('.custom input').title='Enter 执行自定义改写';
@@ -670,21 +855,35 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
     if(e.key!=='Enter'||!plainKey(e)||!shortcutGuard.accepts(e))return;
     shortcutGuard.consume(e);if(!e.repeat)submitCustom();
   });
+  const inInlineReview=(event:Event)=>event.composedPath().some(el=>el instanceof HTMLElement&&el.id==='lingo-inline-root');
+  let reviewActivationKey:string|null=null;
   document.addEventListener('keydown',e=>{
+    // The activated control can return focus to the editor before keyup.
+    if(e.isTrusted&&!e.repeat&&(e.key==='Enter'||e.key===' '))reviewActivationKey=inInlineReview(e)?e.key:null;
     if(e.key!=='Escape'||!plainKey(e)||composing||!shortcutGuard.accepts(e))return;
     // The inline review owns Escape while its controls have keyboard focus.
-    if(e.composedPath().some(el=>el instanceof HTMLElement&&el.id==='lingo-inline-root'))return;
+    if(inInlineReview(e))return;
     for(const prefix of ['translate','write'] as const){const c=conversations.get(prefix)!;if(!c.drawer.hidden&&e.composedPath().includes(c.drawer)){shortcutGuard.consume(e);if(!e.repeat)closeRefinement(prefix);return;}}
     if(!docked&&(!panel.hidden||!launcher.hidden)){shortcutGuard.consume(e);if(!e.repeat)close();}
-  },true);
+  },{capture:true,signal:options.signal});
   if(!docked) {
   document.addEventListener('pointerdown', e => {
     if (e.composedPath().includes(host)) return;
+    if(inInlineReview(e))launcher.hidden=true;
     lastPointer = { x: e.clientX, y: e.clientY };
     if (!panel.hidden) close();
   }, true);
-  document.addEventListener('pointerup', e => { if (e.button===0 && !e.composedPath().includes(host)) {const point={x:e.clientX,y:e.clientY};lastPointer=point;setTimeout(()=>scan(point),0);} }, true);
-  document.addEventListener('keyup', e => { if (!e.composedPath().includes(host) && e.key !== 'Escape') setTimeout(scan, 0); }, true);
+  // Native undo restores a selected range. A review control is not a new selection gesture.
+  document.addEventListener('pointerup', e => {
+    if (e.button!==0||e.composedPath().includes(host)||inInlineReview(e))return;
+    const point={x:e.clientX,y:e.clientY};lastPointer=point;
+    setTimeout(()=>scan(point),0);
+  }, true);
+  document.addEventListener('keyup', e => {
+    if(e.isTrusted&&reviewActivationKey===e.key){reviewActivationKey=null;return;}
+    if(e.key==='Escape'||e.composedPath().includes(host)||inInlineReview(e))return;
+    setTimeout(scan, 0);
+  }, true);
   document.addEventListener('compositionstart', () => { composing = true; launcher.hidden = true; }, true);
   document.addEventListener('compositionend', () => { composing = false; }, true);
   document.addEventListener('input', e => { if (!e.composedPath().includes(host) && !panel.hidden && snap) current(); }, true);
@@ -692,7 +891,7 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   window.addEventListener('resize', () => { launcher.hidden = true; if (!panel.hidden && snap) position(panel, snap.rect); });
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if(msg.type==='featuresChanged'){void config(true);return;}
-    if (msg.type === 'refreshConfig') { void config(); return; }
+    if (msg.type === 'refreshConfig' || msg.type==='uiLanguageChanged' || (msg.type==='siteStatusChanged'&&msg.host===location.hostname)) { void config(); return; }
     if (msg.type === 'open') {
       void config().then(() => {
         if(!hasTools()){reply({ok:false,error:t(FEATURES_OFF)});return;}
@@ -706,5 +905,21 @@ export function createPanel(options:{container?:HTMLElement;onClose?:()=>void}={
   });
   }
   if(docked){void presetControls.refresh();for(const attr of ['tabindex','aria-label','title'])$('.drag-handle').removeAttribute(attr);mount();close();$('[data-action="reset-layout"]').setAttribute('title','清除');$('[data-action="reset-layout"]').setAttribute('aria-label','清除');sourceEditor!.focus();}
-  return {clear:close, refresh:config, showText:async(text:string,mode?:'translate'|'proofread')=>{await config();show({text,kind:'read',rect:new DOMRect()},settings.language,mode);}};
+  function hasDraft() { return !!(sourceEditor.value || $<HTMLInputElement>('.custom input').value); }
+  options.signal?.addEventListener('abort',close,{once:true});
+  return {
+    clear:close, refresh:config,
+    hasDraft,
+    pausedSelection:()=>notify('此站点已暂停 Lingo，请从扩展菜单重新启用。'),
+    showText:async(text:string,mode?:'translate'|'proofread',sourceUrl?:string,serviceId?:string)=>{
+      const before=generation;
+      await config();
+      if(options.signal?.aborted||before!==generation)return;
+      if(sourceUrl&&/^https?:/.test(sourceUrl)&&settings.blockedHosts.includes(new URL(sourceUrl).hostname)){
+        notify('此站点已暂停 Lingo，请从扩展菜单重新启用。');return;
+      }
+      if(serviceId&&profileId!==serviceId){notify('服务已更改，请重新选择文字后再试。');return;}
+      show({text,kind:'read',rect:new DOMRect()},settings.language,mode);
+    }
+  };
 }

@@ -43,5 +43,75 @@ try{
  await page.addStyleTag({content:'#rich b {display:none}'});await pause(100);assert.equal(await host.locator('.mark').count(),0);assert.equal(await host.locator('.issue').count(),0);assert.equal(await rich.innerHTML(),html);check('CSS-hidden source words invalidate stale diagnostics even without an editor DOM mutation');
  await page.locator('#b').focus();await rich.evaluate(e=>{e.innerHTML='<p>I <strong>has</strong> a plan.</p>'});await run([item('has','have')],undefined,'rich',false);await rich.locator('strong').evaluate(e=>e.textContent='have');await pause(50);assert.equal(await host.locator('.mark').count(),0);assert.equal(await host.locator('.issue').count(),0);check('silent rich-text content changes still clear suggestions immediately');
  await run([item('has','have')],'I has a plan.','a',false);await a.evaluate(e=>e.value='Changed silently.');await pause(450);assert.equal(await host.locator('.mark').count(),0);assert.equal(await host.locator('.issue').count(),0);check('plain input value setters still invalidate without relying on DOM mutation events');
+ // Keep the site's own controls usable when a compose toolbar appears late.
+ const trigger=host.locator('.trigger'), requestsBeforePlacement=calls.length;
+ await page.evaluate(()=>{
+   const stage=document.createElement('section');
+   stage.id='compose-fixture';
+   stage.style.cssText='position:fixed;inset:0;background:white;z-index:1000';
+   stage.innerHTML='<textarea id="composer" style="position:absolute;left:130px;top:120px;width:460px;height:170px;box-sizing:border-box;margin:0">A short note.</textarea>';
+   document.body.append(stage);
+ });
+ const composer=page.locator('#composer');
+ await focus('composer');
+ const initial=await trigger.boundingBox(),field=await composer.boundingBox();
+ assert(initial.y>=field.y+field.height);
+ await page.evaluate(area=>{
+   const reset=document.createElement('button');
+   reset.id='clear-note';
+   reset.innerHTML='<span>Reset note</span>';
+   reset.style.cssText=`position:absolute;top:${area.y+2}px;left:${area.x-15}px;width:${area.width+20}px;height:36px`;
+   reset.onclick=()=>{reset.dataset.clicked='yes'};
+   document.querySelector('#compose-fixture').append(reset);
+ },initial);
+ const reset=page.locator('#clear-note'),buttonBounds=await reset.boundingBox();
+ await page.waitForFunction(left=>{
+   const bounds=document.querySelector('#lingo-inline-root').shadowRoot.querySelector('.trigger').getBoundingClientRect();
+   return bounds.width>0 && bounds.right<=left-6;
+ },buttonBounds.x,{timeout:3000});
+ const firstShift=await trigger.boundingBox();
+ await page.evaluate(area=>{
+   const cancel=document.createElement('a');
+   cancel.id='cancel-note';cancel.href='#composer';cancel.textContent='Cancel';
+   cancel.style.cssText=`position:absolute;top:${area.y}px;left:${area.x}px;width:${area.width}px;height:32px`;
+   document.querySelector('#compose-fixture').append(cancel);
+ },firstShift);
+ await page.waitForFunction(left=>{
+   const bounds=document.querySelector('#lingo-inline-root').shadowRoot.querySelector('.trigger').getBoundingClientRect();
+   return bounds.width>0 && bounds.right<=left-6;
+ },firstShift.x,{timeout:3000});
+ assert.equal((await trigger.boundingBox()).y,initial.y);
+ await page.locator('#cancel-note').evaluate(el=>el.remove());
+ await reset.click({timeout:2000});
+ assert.equal(await reset.getAttribute('data-clicked'),'yes');
+ check('a late button and neighboring link stay clickable as the inline trigger shifts');
+
+ await reset.evaluate(el=>{
+   const input=document.createElement('input');
+   input.id='neighbor';
+   input.style.cssText='position:absolute;left:130px;top:294px;width:460px;height:42px;box-sizing:border-box;margin:0';
+   el.replaceWith(input);
+ });
+ await focus('composer');
+ const above=await trigger.boundingBox();
+ assert(above.y>=8 && above.y+above.height<field.y);
+ assert.equal(await composer.inputValue(),'A short note.');
+ check('a full-width input directly underneath moves the trigger above the editor');
+
+ await page.mouse.move(above.x+12,above.y+12);
+ await page.mouse.down();
+ await page.mouse.move(above.x+115,above.y+48,{steps:5});
+ await page.mouse.up();
+ await host.locator('.trigger.user-positioned').waitFor();
+ const dragged=await trigger.boundingBox();
+ await page.locator('#neighbor').evaluate((el,box)=>{
+   el.style.left=box.x+'px';el.style.top=box.y+'px';el.style.width='140px';
+ },dragged);
+ await page.setViewportSize({width:1030,height:850});
+ await pause(470);
+ sameBox(await trigger.boundingBox(),dragged);
+ assert.equal(calls.length,requestsBeforePlacement);
+ check('manual placement survives nearby changes and resize without running a check');
+ await page.locator('#compose-fixture').evaluate(el=>el.remove());
  assert.deepEqual(errors,[]);check('no uncaught page errors');await writeFile(path.join(evidence,'results.json'),JSON.stringify({version:manifest.version_name,checks,errors,mockedAPI:true,actualChrome:false},null,2));
 }finally{await ctx?.close();server.close();await rm(temp,{recursive:true,force:true});}

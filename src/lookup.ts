@@ -1,8 +1,20 @@
 export const MAX_LOOKUP_TEXT = 160;
 export const LOOKUP_INPUT_ERROR = '请选择一个单词或短语（最多 160 个字符、12 个词），长句或段落请使用写作工具。';
+function fitsLookup(value: string) {
+  return value.length <= MAX_LOOKUP_TEXT && !/[\r\n]/u.test(value) && value.split(/\s+/u).length <= 12 && /\p{L}/u.test(value);
+}
 export function validateLookupText(text: string) {
+  if (!fitsLookup(text.trim())) throw new Error(LOOKUP_INPUT_ERROR);
+}
+// Only infer intent for a new selection. An explicit lookup still uses its normal limits.
+export function preferTranslationForSelection(text: string) {
   const value = text.trim();
-  if (!value || value.length > MAX_LOOKUP_TEXT || /[\r\n]/u.test(value) || value.split(/\s+/u).length > 12 || !/\p{L}/u.test(value)) throw new Error(LOOKUP_INPUT_ERROR);
+  if (!/\p{L}/u.test(value)) return false;
+  if (!fitsLookup(value)) return true;
+  const sentenceEnd = /[.!?。！？][”’"')）»」』]*$/u.test(value);
+  const hasSeveralWords = value.split(/\s+/u).length >= 4;
+  const unspacedSentence = value.length >= 12 && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value);
+  return sentenceEnd && (hasSeveralWords || unspacedSentence);
 }
 
 export type WordSense = {

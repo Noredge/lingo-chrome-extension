@@ -1,1 +1,245 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;background:#f1f4ed;color:#284032;font:16px/1.8 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}.top{padding:38px 64px 20px;display:flex;justify-content:space-between;align-items:center}.brand{font-size:22px;font-weight:650}.tag{font-size:12px;color:#71866b}h1{font-size:38px;font-weight:550;letter-spacing:-1.5px;margin:0 0 8px}.lead{margin:0;color:#7b8d73;font-size:14px}.intro{margin:0 64px 28px}.paper{width:665px;margin-left:64px;padding:35px 38px;background:#fffefa;border:1px solid #dce5d4;border-radius:18px;box-shadow:0 10px 30px #29443408}.eyebrow{font-size:11px;letter-spacing:1.7px;color:#94a187}h2{font-size:25px;font-weight:500;line-height:1.45;margin:13px 0 22px}.paper p{font-size:18px;color:#4a5b48;line-height:1.9}.rule{height:1px;background:#e8ecdf;margin:26px 0}.note{font-size:12px!important;color:#91a086!important}.bottom{position:fixed;bottom:27px;left:64px;right:64px;display:flex;flex-direction:column;gap:2px;color:#71866b;font-size:11px}.mail{display:none}.mail .toolbar{font-size:12px;color:#95a18e;border-bottom:1px solid #e3eadb;padding-bottom:13px;margin-bottom:16px}.mail [contenteditable]{min-height:260px;outline:none;white-space:pre-wrap;font-size:18px;line-height:1.9}.mode-mail .reading{display:none}.mode-mail .mail{display:block}</style></head><body><div class="top"><div class="brand">文 Lingo</div><span class="tag">你的文字，始终由你决定。</span></div><div class="intro"><h1 id="headline">读懂选中的文字。</h1><p class="lead" id="lead">选中文字 → 点击「文」→ 翻译就在旁边。</p></div><article class="paper reading"><span class="eyebrow">READING / 一封简单的来信</span><h2>A little space for the things that matter.</h2><p id="translate">The quiet moments are often the ones we remember best.</p><p>Take a breath, look around, and leave a little room for something unexpected.</p><div class="rule"></div><p class="note">只处理选中的内容。页面其余部分保持原样。</p></article><article class="paper mail"><div class="toolbar">DRAFT / 一封尚未发送的邮件</div><div contenteditable="true" role="textbox" aria-label="演示邮件正文">Hello Alex,<br><br><span id="rewrite">Can you send me it today?</span><br><br>Thanks for your help.<br>Best regards,<br>Sam</div><p class="note">先检查结果，再由你决定复制或替换。</p></article><footer class="bottom"><span>合成文字 · 固定示例响应 · 实际效果取决于所用模型</span><span>需要自备兼容 API Key · API 用量另计</span></footer></body></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lingo · 示例草稿</title>
+    <meta name="color-scheme" content="only light" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        --serif: Georgia, 'Songti SC', 'Songti TC', 'Noto Serif CJK SC', serif;
+        color: #1d3157;
+        margin: 0;
+        font:
+          16px/1.6 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          sans-serif;
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='132'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.062' filter='url(%23t)'/%3E%3C/svg%3E"),
+          radial-gradient(ellipse at 70% 63%, #ffffffa0, transparent 48%),
+          radial-gradient(ellipse at 14% 100%, #ffefd4, transparent 56%),
+          radial-gradient(ellipse at 3% 5%, #dbe8ff, transparent 55%), #eef4ff;
+        background-attachment: fixed;
+      }
+      ::selection {
+        color: #1c3f7f;
+        background: #d5e4ff;
+      }
+      .top {
+        margin: 46px 64px 28px;
+        display: flex;
+        gap: 20px;
+        align-items: center;
+      }
+      .brand {
+        display: flex;
+        gap: 13px;
+        align-items: center;
+        font:
+          italic 700 41px/1.1 Baskerville,
+          Georgia,
+          serif;
+        letter-spacing: -0.045em;
+      }
+      .mark {
+        width: 42px;
+        height: 42px;
+      }
+      .tag {
+        font: 600 17px var(--serif);
+        letter-spacing: 0.13em;
+        color: #4b6086;
+        border-left: 1px solid #adbed9;
+        padding-left: 19px;
+      }
+      .intro {
+        margin: 0 64px 34px;
+        max-width: 720px;
+      }
+      h1 {
+        font: 700 42px/1.4 var(--serif);
+        letter-spacing: 0.015em;
+        margin: 0 0 7px;
+      }
+      .lead {
+        margin: 0;
+        color: #445c83;
+        font-size: 18px;
+      }
+      .paper {
+        position: relative;
+        width: 663px;
+        margin-left: 64px;
+        padding: 39px 40px 35px;
+        background: linear-gradient(155deg, #fffcf5, #fff 67%, #fffcf5);
+        border: 1px solid #dededb;
+        border-radius: 13px;
+        box-shadow:
+          0 22px 46px -22px #4e403322,
+          0 3px 6px #5543310a;
+      }
+      .paper::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 4%;
+        width: 92%;
+        height: 4px;
+        background: repeating-linear-gradient(
+          -55deg,
+          #85a4d4 0 12px,
+          transparent 12px 21px,
+          #e89a83 21px 33px,
+          transparent 33px 42px
+        );
+        opacity: 0.64;
+      }
+      .paper::after {
+        content: '';
+        position: absolute;
+        top: 16px;
+        right: 14px;
+        width: 103px;
+        height: 84px;
+        background: url('../../src/postmark.svg') center/contain no-repeat;
+        opacity: 0.49;
+        pointer-events: none;
+      }
+      .eyebrow,
+      .toolbar {
+        color: #8d5a1c;
+        font-weight: 600;
+        font-size: 14px;
+        letter-spacing: 0.075em;
+      }
+      h2 {
+        font: 700 26px/1.45 var(--serif);
+        margin: 23px 0 19px;
+      }
+      .paper p {
+        font: 20px/1.85 var(--serif);
+        color: #263e68;
+      }
+      .rule {
+        height: 1px;
+        background: #d9e2f0;
+        margin: 30px 0 23px;
+      }
+      .paper .note {
+        font: 15px/1.55 system-ui;
+        letter-spacing: 0.025em;
+        color: #526480;
+        margin: 0;
+      }
+      .keepsake {
+        position: absolute;
+        width: 238px;
+        z-index: 1;
+        bottom: -52px;
+        right: -29px;
+        pointer-events: none;
+        user-select: none;
+      }
+      .mode-inline .reading .keepsake {
+        width: 308px;
+        bottom: 112px;
+        right: 34px;
+      }
+      .bottom {
+        position: fixed;
+        bottom: 32px;
+        left: 64px;
+        max-width: 730px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        color: #556783;
+        font-size: 13px;
+      }
+      :lang(en) .tag {
+        letter-spacing: 0.05em;
+      }
+      :lang(en) h1 {
+        letter-spacing: -0.018em;
+      }
+      :lang(en) .paper .note {
+        max-width: 419px;
+        letter-spacing: 0;
+      }
+      :lang(en) .lead {
+        font-size: 17px;
+      }
+      .mode-inline .intro,
+      .mode-inline .paper .note {
+        max-width: 1090px;
+      }
+      .mail,
+      .mode-mail .reading {
+        display: none;
+      }
+      .mail .toolbar {
+        border-bottom: 1px solid #d9e2f0;
+        padding-bottom: 18px;
+        margin-bottom: 15px;
+      }
+      .mail [contenteditable] {
+        min-height: 247px;
+        outline: none;
+        font: 20px/1.7 var(--serif);
+      }
+      .mode-mail .mail {
+        display: block;
+      }
+      .mode-inline .reading {
+        width: 1120px;
+      }
+      .reading textarea {
+        display: block;
+        font:
+          26px/1.8 Georgia,
+          serif;
+        width: 100%;
+        height: 231px;
+        margin-top: 22px;
+        border: 0;
+        padding: 0;
+        resize: none;
+        background: transparent;
+        color: #1d3157;
+        outline: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand"><img class="mark" alt="" src="../../src/seal.svg" />Lingo</div>
+      <span class="tag"></span>
+    </header>
+    <div class="intro">
+      <h1 id="headline"></h1>
+      <p class="lead" id="lead"></p>
+    </div>
+    <article class="paper reading">
+      <span class="eyebrow"></span>
+      <h2>A little space for the things that matter.</h2>
+      <p id="translate">The quiet moments are often the ones we remember best.</p>
+      <p>Take a breath. Leave a little room for the unexpected.</p>
+      <div class="rule"></div>
+      <img class="keepsake" src="../../public/letter.webp" alt="" />
+      <p class="note"></p>
+    </article>
+    <article class="paper mail">
+      <div class="toolbar"></div>
+      <div contenteditable="true" role="textbox" aria-label="演示邮件正文">
+        Hello Alex,<br /><br /><span id="rewrite">Can you send me it today?</span><br /><br />Thanks for your
+        help.<br />Best regards,<br />Sam
+      </div>
+      <img class="keepsake" src="../../public/letter.webp" alt="" />
+      <p class="note"></p>
+    </article>
+    <footer class="bottom"><span></span><span></span></footer>
+  </body>
+</html>

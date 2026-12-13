@@ -30,7 +30,7 @@ try{
     await route.fulfill({contentType:'text/event-stream',body:events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join('')});
   });
   const worker=ctx.serviceWorkers()[0]??await ctx.waitForEvent('serviceworker');
-  const base=worker.url().replace(/background\.js$/,'');
+  const base=new URL('./', worker.url()).href;
   const options=await ctx.newPage();await options.goto(base+'options.html');
   const msg=d=>options.evaluate(d=>chrome.runtime.sendMessage(d),d);
   await msg({type:'completeOnboarding'});

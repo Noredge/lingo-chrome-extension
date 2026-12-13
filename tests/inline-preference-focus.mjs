@@ -12,9 +12,9 @@ const manifest=JSON.parse(await readFile(path.join(ext,'manifest.json'),'utf8'))
 manifest.host_permissions.push('http://127.0.0.1/*');
 await writeFile(path.join(ext,'manifest.json'),JSON.stringify(manifest));
 // Hold the real save path long enough to expose focus loss while its controls are disabled.
-const background=await readFile(path.join(ext,'background.js'),'utf8');
+const background=await readFile(path.join(ext,manifest.background.service_worker),'utf8');
 assert(background.includes('await notifyInline(origin, passive);'));
-await writeFile(path.join(ext,'background.js'),background.replace('await notifyInline(origin, passive);','await new Promise(resolve=>setTimeout(resolve,350)); await notifyInline(origin, passive);'));
+await writeFile(path.join(ext,manifest.background.service_worker),background.replace('await notifyInline(origin, passive);','await new Promise(resolve=>setTimeout(resolve,350)); await notifyInline(origin, passive);'));
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<style>body{margin:40px}textarea{width:450px;height:130px;display:block;margin-bottom:120px}</style><textarea id="a">I has a plan.</textarea><textarea id="b">Another field.</textarea>');});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let ctx;

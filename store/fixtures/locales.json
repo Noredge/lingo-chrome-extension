@@ -1,0 +1,134 @@
+{
+  "zh-CN": {
+    "language": "简体中文",
+    "tag": "翻译与写作助手",
+    "headings": [
+      "选中文字，就地看译文",
+      "让邮件的语气再委婉一点",
+      "在输入框里，逐条确认修改",
+      "用搭配和例句读懂一个短语"
+    ],
+    "captions": [
+      "点击选区旁的「文」，读完就能回到原来的位置。",
+      "在校对结果上继续调整，随时回看每一轮的改动。",
+      "红线提示语法和拼写问题，绿线提供表达建议。点击替换词即可接受。",
+      "选择「单词与短语」，看看在什么场合可以这样说。"
+    ],
+    "labels": [
+      "READING　/　一封来信",
+      "DRAFT　/　邮件草稿",
+      "WRITING　/　英文草稿"
+    ],
+    "notes": [
+      "只翻译选中的文字，原文保持不变。",
+      "读过改写结果，再决定是否替换原文。",
+      "自动检查默认关闭。开启后，首次检查发送全文，长文局部修改按需发送相关句段。",
+      "释义和例句会跟随你的界面语言。"
+    ],
+    "foot": [
+      "演示使用虚构文本和固定回复，实际结果取决于所选模型。",
+      "需自备兼容服务的 API Key，用量由服务商计费。"
+    ],
+    "request": "语气再委婉一点",
+    "translation": "那些安静的时刻，往往最令人难忘。",
+    "draft": "你今天能把它发给我吗？",
+    "term": [
+      "make room for",
+      "为……留出空间",
+      "动词短语",
+      "为……腾出空间，也可以指留出时间。",
+      "既可指腾出实际空间，也可指在日程中留出时间。",
+      "给休息留一点时间。"
+    ],
+    "grammar": "主语 I 应搭配 have。",
+    "style": "使用 to 更简洁。"
+  },
+  "zh-TW": {
+    "language": "繁體中文",
+    "tag": "翻譯與寫作助手",
+    "headings": [
+      "選取文字，直接看譯文",
+      "讓信件的語氣更委婉",
+      "在輸入框中逐一確認修改",
+      "從搭配與例句看懂片語"
+    ],
+    "captions": [
+      "點選反白文字旁的「文」，在原本的位置繼續閱讀。",
+      "根據校對結果繼續調整，隨時回顧每一版的改動。",
+      "紅線標示文法與拼字問題，綠線提供表達建議。點選替換詞即可套用。",
+      "選擇「單字與片語」，看看在哪些場合可以這樣說。"
+    ],
+    "labels": [
+      "READING　/　一封來信",
+      "DRAFT　/　郵件草稿",
+      "WRITING　/　英文草稿"
+    ],
+    "notes": [
+      "只翻譯選取的文字，保留原文。",
+      "看完改寫結果，再決定是否替換原文。",
+      "自動檢查預設為關閉。開啟後，首次檢查會傳送全文，長文局部修改通常只傳送相關段落。",
+      "釋義與例句會配合你的介面語言。"
+    ],
+    "foot": [
+      "示範使用虛構文字與固定回覆，實際結果取決於所選模型。",
+      "需自備相容服務的 API Key，用量由服務商計費。"
+    ],
+    "request": "語氣再委婉一點",
+    "translation": "那些寧靜的時刻，往往最讓人難忘。",
+    "draft": "你今天可以把它寄給我嗎？",
+    "term": [
+      "make room for",
+      "為……留出空間",
+      "動詞片語",
+      "為某事騰出空間或空出時間。",
+      "可以指實際的空間，也可以指在行程中留出時間。",
+      "留點時間休息。"
+    ],
+    "grammar": "主詞 I 應搭配 have。",
+    "style": "改用 to 更精簡。"
+  },
+  "en": {
+    "language": "English",
+    "tag": "Translate & Write",
+    "headings": [
+      "Translate a line as you read",
+      "Give an email a softer tone",
+      "Review each edit as you write",
+      "See how a phrase is used"
+    ],
+    "captions": [
+      "Select a sentence and click the 文 icon to see the translation on the page.",
+      "Refine a suggestion in your own words. Scroll back to compare versions.",
+      "Red waves mark grammar and spelling. Green lines suggest style edits. Click a replacement to apply it.",
+      "Choose “Words & phrases” to see meanings, word pairings and examples."
+    ],
+    "labels": [
+      "READING　/　A LETTER",
+      "WRITING　/　EMAIL DRAFT",
+      "WRITING　/　A FIRST DRAFT"
+    ],
+    "notes": [
+      "Only the selection is translated. The page stays intact.",
+      "Review the new wording before replacing your text.",
+      "Automatic checks are off by default. The first check sends the whole field. Small edits to long drafts can send just an excerpt.",
+      "Explanations follow your interface language."
+    ],
+    "foot": [
+      "Fictional examples with fixed replies. Results depend on the model you choose.",
+      "Bring your own API key. Your provider bills for usage."
+    ],
+    "request": "Could you make this a little more polite?",
+    "translation": "The quiet moments are often the ones we remember best.",
+    "draft": "Can you send me it today?",
+    "term": [
+      "faire de la place",
+      "make room",
+      "Verb phrase",
+      "To make room or clear a space.",
+      "Say it when clearing a space for someone.",
+      "Can you make some room for me?"
+    ],
+    "grammar": "Use “have” with the subject “I”.",
+    "style": "“To” is more concise here."
+  }
+}

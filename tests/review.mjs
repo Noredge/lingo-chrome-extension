@@ -21,7 +21,7 @@ try{
   const unpause=msg({type:'unblock',host:'example.com'});await Promise.all([saving,unpause]);assert(!(await msg({type:'config'})).settings.blockedHosts.includes('example.com'));
  });
  await check('locking clears unsaved key and password inputs and restores masking',async()=>{
-  await save({key:fake,storageMode:'encrypted',password,passwordConfirm:password});await options.reload();await options.locator('#key-status').filter({hasText:'Key 已配置'}).waitFor();
+  await save({key:fake,storageMode:'encrypted',password,passwordConfirm:password});await options.reload();await options.locator('#key-status').filter({hasText:'待验证'}).waitFor();
   await options.locator('#key-options').evaluate(el=>el.open=true);await options.locator('#api-key').fill(fake);await options.locator('#reveal').click();await options.locator('#vault-password').fill(password);await options.locator('#vault-confirm').fill(password);await options.locator('#lock-key').click();await options.locator('#key-status').filter({hasText:'Key 已锁定'}).waitFor();
   for(const selector of ['#api-key','#vault-password','#vault-confirm','#unlock-password'])assert.equal(await options.locator(selector).inputValue(),'');assert.equal(await options.locator('#api-key').getAttribute('type'),'password');
  });
@@ -30,12 +30,12 @@ try{
   const c=await save({dataConsent:false});assert(!c.error,c.error);assert(!c.dataConsent&&c.deviceError);assert(await worker.evaluate(async()=>!!(await chrome.storage.local.get('serviceProfiles')).serviceProfiles[0].deviceKey));
  });
  await check('deleting a profile clears all credential draft inputs',async()=>{
-  await save({key:fake});await options.reload();await options.locator('#key-status').filter({hasText:'Key 已配置'}).waitFor();await options.locator('#key-options').evaluate(el=>el.open=true);await options.locator('#api-key').fill(fake);await options.locator('#reveal').click();
-  options.once('dialog',d=>d.accept());await options.locator('#delete-profile').click();await options.getByText('尚未配置 Key',{exact:true}).waitFor();assert.equal(await options.locator('#api-key').inputValue(),'');assert.equal(await options.locator('#api-key').getAttribute('type'),'password');
+  await save({key:fake});await options.reload();await options.locator('#key-status').filter({hasText:'待验证'}).waitFor();await options.locator('#key-options').evaluate(el=>el.open=true);await options.locator('#api-key').fill(fake);await options.locator('#reveal').click();
+  options.once('dialog',d=>d.accept());await options.locator('#delete-profile').click();await options.locator('#key-status').filter({hasText:'待连接'}).waitFor();assert.equal(await options.locator('#api-key').inputValue(),'');assert.equal(await options.locator('#api-key').getAttribute('type'),'password');
  });
  await check('Enter in the unlock-password field unlocks rather than submitting settings',async()=>{
   await save({key:fake,storageMode:'encrypted',password,passwordConfirm:password});await msg({type:'lock'});await options.reload();await options.locator('#key-status').filter({hasText:'Key 已锁定'}).waitFor();
-  await options.locator('#unlock-password').fill(password);await options.locator('#unlock-password').press('Enter');await options.locator('#key-status').filter({hasText:'Key 已配置'}).waitFor({timeout:3000});assert((await msg({type:'config'})).hasKey);
+  await options.locator('#unlock-password').fill(password);await options.locator('#unlock-password').press('Enter');await options.locator('#key-status').filter({hasText:'待验证'}).waitFor({timeout:3000});assert((await msg({type:'config'})).hasKey);
  });
  await mkdir('../evidence',{recursive:true});await writeFile('../evidence/review-results.json',JSON.stringify({extensionVersion:await worker.evaluate(()=>chrome.runtime.getManifest().version),checks,failures,fixtureOnly:true},null,2));
  if(failures.length)throw new Error(`${failures.length} review regressions failed`);
